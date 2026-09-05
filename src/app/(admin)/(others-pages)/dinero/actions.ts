@@ -216,7 +216,7 @@ export async function getResumenDinero(desde: string, hasta: string) {
   const fin = deTexto(hasta);
   fin.setHours(23, 59, 59, 999);
 
-  const [ventas, gastos, periodos, negocio] = await Promise.all([
+  const [ventas, cobros, gastos, periodos, negocio] = await Promise.all([
     prisma.sale.aggregate({
       where: {
         businessId: business.id,
@@ -226,6 +226,21 @@ export async function getResumenDinero(desde: string, hasta: string) {
       },
       _sum: { total: true, discount: true },
       _count: true,
+    }),
+    // Como entro el dinero. Se cuentan los PAGOS por su propia fecha, no las
+    // ventas: es la misma regla del corte de caja, y es la unica que responde
+    // "cuanto efectivo, cuanta tarjeta, cuanta transferencia" sin mentir
+    // cuando un anticipo se cobra un dia y el resto otro.
+    prisma.payment.groupBy({
+      by: ["method"],
+      where: {
+        businessId: business.id,
+        status: "COMPLETED",
+        active: true,
+        createdAt: { gte: inicio, lte: fin },
+        sale: { active: true, status: { notIn: ["CANCELLED", "REFUNDED"] } },
+      },
+      _sum: { amount: true },
     }),
     prisma.expense.findMany({
       where: {
@@ -249,6 +264,13 @@ export async function getResumenDinero(desde: string, hasta: string) {
   ]);
 
   const ingresos = ventas._sum.total ?? 0;
+
+  const porMetodo = {
+    efectivo: cobros.find((c) => c.method === "CASH")?._sum.amount ?? 0,
+    tarjeta: cobros.find((c) => c.method === "CARD")?._sum.amount ?? 0,
+    transferencia: cobros.find((c) => c.method === "TRANSFER")?._sum.amount ?? 0,
+  };
+  const recibido = porMetodo.efectivo + porMetodo.tarjeta + porMetodo.transferencia;
   const totalGastos = gastos.reduce((acc, g) => acc + g.amount, 0);
   const nomina = periodos.reduce((acc, p) => acc + p.total, 0);
 
@@ -279,6 +301,10 @@ export async function getResumenDinero(desde: string, hasta: string) {
     descuentos: ventas._sum.discount ?? 0,
     gastos: totalGastos,
     nomina,
+    porMetodo,
+    /// Dinero que ENTRO en el periodo. Difiere de `ingresos` cuando hay
+    /// anticipos: se cobra un mes y el servicio se da otro.
+    recibido,
     semanasSinCerrar,
     utilidad: ingresos - totalGastos - nomina,
     porCategoria: [...porCategoria.entries()]

@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import PageShell from "@/components/layout/PageShell";
 import DateField from "@/components/form/DateField";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Banknote, CreditCard, ArrowLeftRight } from "lucide-react";
 import { toast } from "react-toastify";
 import { getResumenDinero } from "./actions";
 
@@ -106,6 +106,43 @@ export default function ResumenClient() {
                 <p className="mt-0.5 text-xs text-gray-400">{t.pie}</p>
               </div>
             ))}
+          </div>
+
+          {/* Como entro. El corte de caja responde esto por turno; aqui por
+              periodo, que es la pregunta cuando se revisa el mes. */}
+          <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-white/10 dark:bg-white/3">
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="font-semibold text-gray-800 dark:text-white/90">Cómo entró el dinero</h3>
+              <span className="text-sm text-gray-500">
+                {pesos(datos.recibido)} recibidos en el periodo
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {[
+                { etiqueta: "Efectivo", valor: datos.porMetodo.efectivo, Icono: Banknote, pie: "en el cajón" },
+                { etiqueta: "Tarjeta", valor: datos.porMetodo.tarjeta, Icono: CreditCard, pie: "lo deposita MercadoPago" },
+                { etiqueta: "Transferencia", valor: datos.porMetodo.transferencia, Icono: ArrowLeftRight, pie: "directo a tu cuenta" },
+              ].map((m) => (
+                <div key={m.etiqueta} className="rounded-lg bg-gray-50 p-3 dark:bg-white/5">
+                  <div className="flex items-center gap-1.5 text-xs text-gray-500">
+                    <m.Icono className="size-3.5" />
+                    {m.etiqueta}
+                  </div>
+                  <p className="mt-1 text-lg font-semibold tabular-nums text-gray-900 dark:text-white">
+                    {pesos(m.valor)}
+                  </p>
+                  <p className="text-xs text-gray-400">{m.pie}</p>
+                </div>
+              ))}
+            </div>
+
+            {Math.abs(datos.recibido - datos.ingresos) > 1 && (
+              <p className="mt-3 text-xs text-gray-400">
+                Entraron {pesos(datos.recibido)} y las ventas del periodo suman {pesos(datos.ingresos)}.
+                La diferencia son anticipos: dinero que se cobró en un mes por un servicio de otro.
+              </p>
+            )}
           </div>
 
           <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-white/10 dark:bg-white/3">
