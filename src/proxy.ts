@@ -18,7 +18,7 @@ const roleBasedRoutes = {
     "/permissions",
     "/services",
     "/employees",
-    "/settlements"
+    "/dinero"
   ],
   RECEPTION: [
     "/customers"

@@ -1,14 +1,10 @@
-import React from "react";
-import PageBreadcrumb from "@/components/common/PageBreadCrumb";
-import SettlementsClient from "./SettlementsClient";
+import { redirect } from "next/navigation";
 
-export default function SettlementsPage() {
-  return (
-    <div>
-      <PageBreadcrumb pageTitle="Liquidaciones y Depósitos" />
-      <div className="mt-5 sm:mt-6">
-        <SettlementsClient />
-      </div>
-    </div>
-  );
+/**
+ * "Liquidaciones" se mudo a Dinero → Depositos de MercadoPago. El nombre no
+ * decia lo que era, y solo sirve al salon que cobra con terminal Point.
+ * Esta ruta queda como redireccion: hay accesos directos guardados.
+ */
+export default function SettlementsRedirect() {
+  redirect("/dinero/depositos");
 }

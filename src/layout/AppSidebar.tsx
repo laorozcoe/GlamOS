@@ -18,7 +18,7 @@ import {
   UserCircleIcon,
 } from "../icons/index";
 import { useBusiness } from "@/context/BusinessContext";
-import { Sparkles, BadgeDollarSign, ShieldCheck, Settings, Tag, Scissors, ShoppingBag, Users, Wallet } from 'lucide-react';
+import { Sparkles, BadgeDollarSign, ShieldCheck, Settings, Tag, Scissors, ShoppingBag, Users, Wallet, Coins } from 'lucide-react';
 import { useSession } from "@/lib/auth-client";
 
 type NavItem = {
@@ -48,13 +48,16 @@ const navItems: NavItem[] = [
     path: "/reports",
     adminOnly: true,
   },
-
   {
-    icon: <BadgeDollarSign />,
-    name: "Liquidaciones",
-    path: "/settlements",
+    // Ingresos, gastos y utilidad. "Liquidaciones" vive aqui dentro como
+    // "Depositos MP": el nombre no decia lo que era y solo sirve al salon
+    // que cobra con terminal de MercadoPago.
+    icon: <Coins />,
+    name: "Dinero",
+    path: "/dinero",
     adminOnly: true,
   },
+
   {
     // La nomina, la asistencia que la alimenta y los bonos que la componen
     // eran tres entradas sueltas en niveles distintos del menu. Asistencia y
