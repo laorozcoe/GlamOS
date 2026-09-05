@@ -202,6 +202,21 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                 setCouponError(result.error);
                 return;
             }
+
+            // Un descuento no puede dejar el servicio por debajo de lo que la
+            // clienta ya pago. Si se permitiera, el cobro pediria $0 y
+            // sobraria dinero en la caja sin dueno: no hay -todavia- forma de
+            // devolverlo ni de dejarselo a favor.
+            if (anticipado > 0 && subtotalAfterPromo - result.discount < anticipado) {
+                const margen = Math.max(0, subtotalAfterPromo - anticipado);
+                setCouponError(
+                    margen > 0
+                        ? `Ese cupón descuenta $${result.discount.toLocaleString()} y solo se pueden descontar $${margen.toLocaleString()}: ya dejó $${anticipado.toLocaleString()} de anticipo.`
+                        : `No se puede aplicar: el anticipo de $${anticipado.toLocaleString()} ya cubre el servicio completo.`
+                );
+                return;
+            }
+
             setAppliedCoupon(result.coupon);
             setDiscountAmount(result.discount);
             setTokenId(result.tokenId ?? null);
