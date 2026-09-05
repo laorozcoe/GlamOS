@@ -149,6 +149,13 @@ export async function getAppointmentsByDatePrisma(businessId, start) {
                 }
             },
             client: true,
+            // La venta abierta por un anticipo, con lo ya pagado. La agenda
+            // la necesita para cobrar solo el saldo y no el total otra vez.
+            sale: {
+                include: {
+                    payments: { where: { active: true, status: 'COMPLETED' } },
+                },
+            },
             services: {
                 include: {
                     service: true,
@@ -917,6 +924,8 @@ export const createSalePrisma = async (data) => {
                         discount: totals.discount,
                         total: totals.total,
                         status: 'COMPLETED',
+                        // Se gano hoy, no el dia que se abrio con el anticipo.
+                        completedAt: new Date(),
                         items: {
                             create: items.map((item) => ({
                                 serviceId: item.serviceId || null,
@@ -978,6 +987,7 @@ export const createSalePrisma = async (data) => {
                     discount: totals.discount,
                     total: totals.total,
                     status: 'COMPLETED',
+                    completedAt: new Date(),
                     // 2. Creamos los ítems de la venta en la misma operación (Nested Write)
                     items: {
                         create: items.map((item) => ({

@@ -37,12 +37,14 @@ interface PaymentModalProps {
     isOpen: boolean;
     onClose: () => void;
     total: number;
+    /** Lo que la clienta ya dejo de anticipo. Se descuenta de lo que se cobra hoy. */
+    anticipado?: number;
     onFinalize: (paymentData: any) => void;
     cartItems?: { serviceId?: string | null; price: number }[];
 }
 
 export const PaymentModal: React.FC<PaymentModalProps> = ({
-    isOpen, onClose, total, onFinalize, cartItems = []
+    isOpen, onClose, total, anticipado = 0, onFinalize, cartItems = []
 }) => {
     const business = useBusiness();
 
@@ -164,8 +166,14 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     const promoDiscount = promotionResult?.totalDiscount ?? 0;
     const subtotalAfterPromo = Math.max(0, total - promoDiscount);
     const effectiveTotal = Math.max(0, subtotalAfterPromo - discountAmount);
+
+    // El anticipo nunca puede pasar de lo que se debe: si el total bajo por un
+    // cupon aplicado hoy, se aplica solo hasta cubrirlo y no queda saldo
+    // negativo.
+    const anticipoAplicado = Math.min(anticipado, effectiveTotal);
+    const aCobrar = Math.max(0, effectiveTotal - anticipoAplicado);
     const totalPaid = payments.reduce((acc, p) => acc + p.amount, 0);
-    const balanceRemaining = Math.max(0, effectiveTotal - totalPaid);
+    const balanceRemaining = Math.max(0, aCobrar - totalPaid);
 
     useEffect(() => {
         if (paymentMethod !== 'CASH' && amountReceived === '') {
@@ -381,14 +389,20 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         setPayments(payments.filter((_, i) => i !== index));
     };
 
-    const isConfirmDisabled = totalPaid < effectiveTotal || terminalStatus === 'connecting' || terminalStatus === 'waiting' || terminalStatus === 'processing' || terminalStatus === 'creating';
+    const isConfirmDisabled = totalPaid < aCobrar || terminalStatus === 'connecting' || terminalStatus === 'waiting' || terminalStatus === 'processing' || terminalStatus === 'creating';
 
     const handleConfirm = () => {
         if (isConfirmDisabled) return;
         onFinalize({
             isSplitPayment: true,
             payments,
-            totalRequested: effectiveTotal,
+            // Lo que se cobra HOY: el total menos lo que ya dejo de anticipo.
+            totalRequested: aCobrar,
+            // Lo que vale la venta completa. La venta no se encoge porque
+            // parte se haya pagado antes; si se mandara `aCobrar` como total,
+            // el anticipo desapareceria del ticket y de los reportes.
+            saleTotal: effectiveTotal,
+            anticipado: anticipoAplicado,
             totalProcessed: totalPaid,
             couponId: appliedCoupon?.id || null,
             couponCode: appliedCoupon?.code || null,
@@ -404,12 +418,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     // para que nadie se quede sin presionar "Confirmar". Pequeño delay para mostrar el "aprobado".
     useEffect(() => {
         if (terminalStatus !== 'approved' || autoFinalizedRef.current) return;
-        if (totalPaid < effectiveTotal) return; // el cobro debe cubrir el total
+        if (totalPaid < aCobrar) return; // el cobro debe cubrir el total
         autoFinalizedRef.current = true;
         const t = setTimeout(() => handleConfirm(), 1200);
         return () => clearTimeout(t);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [terminalStatus, totalPaid, effectiveTotal]);
+    }, [terminalStatus, totalPaid, aCobrar]);
 
     const isTerminalActive = ['creating', 'connecting', 'waiting', 'processing'].includes(terminalStatus);
 
@@ -459,8 +473,14 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                                     </span>
                                 )}
                                 <span className="text-5xl font-black text-gray-900 dark:text-white tracking-tight mt-1">
-                                    ${effectiveTotal.toLocaleString()}
+                                    ${aCobrar.toLocaleString()}
                                 </span>
+                                {anticipoAplicado > 0 && (
+                                    <span className="mt-1 text-sm font-medium text-success-600 dark:text-success-400">
+                                        Ya dejó ${anticipoAplicado.toLocaleString()} de anticipo
+                                        <span className="text-gray-400"> · el servicio vale ${effectiveTotal.toLocaleString()}</span>
+                                    </span>
+                                )}
                             </div>
                         ) : (
                             <>

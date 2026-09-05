@@ -464,6 +464,7 @@ export default function CalendarGrid() {
         isOpen={logic.showPayModal}
         onClose={() => logic.setShowPayModal(false)}
         total={logic.activeTotal}
+        anticipado={logic.anticipadoDeLaCita}
         onFinalize={logic.handleFinalizePayment}
         cartItems={logic.activeCartItems}
       />

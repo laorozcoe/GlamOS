@@ -3,9 +3,11 @@
 import React, { useCallback, useEffect, useState } from "react";
 import PageShell from "@/components/layout/PageShell";
 import DateField from "@/components/form/DateField";
-import { AlertTriangle, Banknote, CreditCard, ArrowLeftRight } from "lucide-react";
+import { AlertTriangle, Banknote, CreditCard, ArrowLeftRight, Clock, ChevronRight } from "lucide-react";
+import { Modal } from "@/components/ui/modal";
+import Button from "@/components/ui/button/Button";
 import { toast } from "react-toastify";
-import { getResumenDinero } from "./actions";
+import { getResumenDinero, getAnticiposPendientes } from "./actions";
 
 const pesos = (n: number) =>
   new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 }).format(n);
@@ -26,6 +28,8 @@ export default function ResumenClient() {
   const [hasta, setHasta] = useState(inicial.hasta);
   const [datos, setDatos] = useState<any>(null);
   const [cargando, setCargando] = useState(true);
+  const [anticipos, setAnticipos] = useState<any>(null);
+  const [verAnticipos, setVerAnticipos] = useState(false);
 
   const cargar = useCallback(async (d: string, h: string) => {
     setCargando(true);
@@ -41,6 +45,14 @@ export default function ResumenClient() {
   useEffect(() => {
     if (desde && hasta) cargar(desde, hasta);
   }, [desde, hasta, cargar]);
+
+  // Los anticipos pendientes son un saldo de hoy, no del periodo: se cargan
+  // una sola vez y no dependen de las fechas de arriba.
+  useEffect(() => {
+    getAnticiposPendientes()
+      .then(setAnticipos)
+      .catch(() => setAnticipos(null));
+  }, []);
 
   const utilidad = datos?.utilidad ?? 0;
   const positiva = utilidad >= 0;
@@ -88,6 +100,32 @@ export default function ResumenClient() {
               </div>
             )}
           </div>
+
+          {/* Dinero que ya esta en el salon pero todavia no es ingreso. El
+              efectivo importa doble: esta en el cajon y al contar la caja
+              parece sobrante si no se sabe de quien es. */}
+          {anticipos && anticipos.total > 0 && (
+            <button
+              onClick={() => setVerAnticipos(true)}
+              className="flex w-full items-center gap-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-left transition-colors hover:bg-amber-100 dark:border-amber-900/40 dark:bg-amber-900/20 dark:hover:bg-amber-900/30"
+            >
+              <Clock className="size-5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-amber-900 dark:text-amber-200">
+                  {pesos(anticipos.total)} en anticipos por aplicar
+                </p>
+                <p className="text-sm text-amber-800 dark:text-amber-300">
+                  {anticipos.efectivo > 0
+                    ? `${pesos(anticipos.efectivo)} de eso es efectivo que está en la caja. `
+                    : ""}
+                  Todavía no cuenta como ingreso: el servicio no se ha dado.
+                  {anticipos.vencidos > 0 &&
+                    ` ${anticipos.vencidos} ${anticipos.vencidos === 1 ? "cita ya pasó" : "citas ya pasaron"} sin cobrarse.`}
+                </p>
+              </div>
+              <ChevronRight className="size-5 shrink-0 text-amber-600 dark:text-amber-400" />
+            </button>
+          )}
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             {[
@@ -181,6 +219,83 @@ export default function ResumenClient() {
           </p>
         </div>
       )}
+
+      <Modal isOpen={verAnticipos} onClose={() => setVerAnticipos(false)} size="lg" className="p-0">
+        <div className="w-full">
+          <div className="border-b border-gray-200 px-5 pb-4 pr-16 pt-5 dark:border-gray-800 sm:px-6 sm:pr-20 sm:pt-6">
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Anticipos por aplicar</h3>
+            <p className="mt-0.5 text-sm text-gray-500">
+              Dinero recibido cuyo servicio todavía no se da. Cada uno se convierte en ingreso la
+              semana de su cita.
+            </p>
+          </div>
+
+          <div className="max-h-[60svh] overflow-y-auto p-5 sm:p-6">
+            <div className="flex flex-col gap-3">
+              {(anticipos?.detalle ?? []).map((a: any) => (
+                <div
+                  key={a.saleId}
+                  className={`rounded-lg border p-3 ${
+                    a.vencida
+                      ? "border-amber-300 bg-amber-50/60 dark:border-amber-900/50 dark:bg-amber-900/10"
+                      : "border-gray-200 dark:border-white/10"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-medium text-gray-900 dark:text-white">{a.cliente}</p>
+                      <p className="mt-0.5 text-xs text-gray-500">
+                        Folio #{a.folio} ·{" "}
+                        {a.metodos.map((m: string) =>
+                          m === "CASH" ? "efectivo" : m === "CARD" ? "tarjeta" : "transferencia"
+                        ).join(" y ")}
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-semibold tabular-nums text-gray-900 dark:text-white">
+                      {pesos(a.anticipado)}
+                    </span>
+                  </div>
+
+                  <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500">
+                    <span>
+                      Cita:{" "}
+                      {new Date(a.fechaCita).toLocaleDateString("es-MX", {
+                        weekday: "short",
+                        day: "numeric",
+                        month: "short",
+                      })}
+                    </span>
+                    <span className="text-gray-300">·</span>
+                    <span>
+                      Semana del{" "}
+                      {new Date(a.semanaInicio).toLocaleDateString("es-MX", { day: "numeric", month: "short" })}
+                      {" al "}
+                      {new Date(a.semanaFin).toLocaleDateString("es-MX", { day: "numeric", month: "short" })}
+                    </span>
+                    {a.vencida && (
+                      <span className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold uppercase text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+                        ya pasó
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <p className="mt-5 text-xs text-gray-400">
+              Si la clienta no llega y decides quedarte el anticipo, se registra como ingreso de la
+              semana de su cita — que es la semana a la que este dinero ya pertenecía. Eso se hace
+              desde la cita, al cancelarla.
+            </p>
+
+            <div className="mt-5 flex justify-end">
+              <Button variant="outline" onClick={() => setVerAnticipos(false)}>
+                Cerrar
+              </Button>
+            </div>
+          </div>
+        </div>
+      </Modal>
     </PageShell>
   );
 }

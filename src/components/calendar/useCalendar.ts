@@ -140,6 +140,15 @@ export const useCalendarLogic = () => {
 
     const activeTotal = isMultiCheckoutMode ? multiTotalSum : total;
 
+    // Lo que la clienta ya dejo en la venta abierta de esta cita. El cobro de
+    // hoy es el total menos esto.
+    const anticipadoDeLaCita = isMultiCheckoutMode
+        ? 0
+        : ((selectedEvent as any)?.sale?.payments ?? []).reduce(
+            (acc: number, p: any) => acc + (p.amount ?? 0),
+            0
+        );
+
     const activeCartItems = isMultiCheckoutMode
         ? multiAppointments.flatMap((appt: any) =>
             (appt.services || []).map((s: any) => ({
@@ -700,7 +709,7 @@ export const useCalendarLogic = () => {
                 end: endDateTime,
                 status: "COMPLETED",
                 paymentStatus: "PAID",
-                totalAmount: paymentData.totalRequested, // Total ya con descuento aplicado
+                totalAmount: paymentData.saleTotal ?? paymentData.totalRequested,
                 notes: `Pago procesado.`,
                 guestName: customer.name,
                 guestPhone: customer.phone,
@@ -718,7 +727,11 @@ export const useCalendarLogic = () => {
             // 5. PASO B: Generar la VENTA (Sale)
             const subtotal = appointments.reduce((sum, item) => sum + Number(item.price), 0);
             const discountAmount = paymentData.discountAmount || 0;
-            const totals = { subtotal, discount: discountAmount, total: paymentData.totalRequested };
+            // `totalRequested` es lo que se cobra HOY. La venta vale
+            // `saleTotal`: si se guardara el saldo como total, el anticipo
+            // desapareceria del ticket y de los reportes.
+            const totalDeLaVenta = paymentData.saleTotal ?? paymentData.totalRequested;
+            const totals = { subtotal, discount: discountAmount, total: totalDeLaVenta };
 
             const coveredServiceIds: string[] = paymentData.coveredServiceIds ?? [];
 
@@ -923,7 +936,7 @@ export const useCalendarLogic = () => {
         selectedEmployee, setSelectedEmployee,
         appointments, addServiceToCart, removeServiceFromCart,
         customer, handleChangeCustomer,
-        total, activeTotal, activeCartItems, currentDate, setCurrentDate, handleUpdateDate,
+        total, activeTotal, anticipadoDeLaCita, activeCartItems, currentDate, setCurrentDate, handleUpdateDate,
         flashCategory,
         showPayModal, setShowPayModal,
         handleNewEventButton, handleDateClick, handleEventClick,

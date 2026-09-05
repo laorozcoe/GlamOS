@@ -617,7 +617,12 @@ model Sale {
   mpTaxes           Float?     // Impuestos retenidos sobre la transacción
   mpReleaseDate     DateTime?  // Fecha en que MP libera el dinero a la cuenta
   promotionDiscount Float?     // Descuento total aplicado por promociones automáticas
-  createdAt     DateTime   @default(now()) // LA HORA REAL DEL COBRO
+  /// Cuando se ABRIO la venta. Con anticipos es el dia en que se agendo, no
+  /// el del cobro: para eso esta `completedAt`.
+  createdAt     DateTime   @default(now())
+  /// Cuando se dio el servicio y se termino de cobrar. Es la fecha con la que
+  /// un ingreso debe contarse. Nula mientras la venta siga abierta.
+  completedAt   DateTime?
   updatedAt     DateTime   @updatedAt
   active        Boolean    @default(true) // <-- NUEVO
 
@@ -631,6 +636,7 @@ model Sale {
   payments Payment[]
 
   @@index([businessId, createdAt])
+  @@index([businessId, completedAt])
   @@index([employeeId, createdAt])
   @@index([mpPaymentId])
 }

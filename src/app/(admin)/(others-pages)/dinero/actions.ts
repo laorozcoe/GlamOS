@@ -217,12 +217,15 @@ export async function getResumenDinero(desde: string, hasta: string) {
   fin.setHours(23, 59, 59, 999);
 
   const [ventas, cobros, gastos, periodos, negocio] = await Promise.all([
+    // Por `completedAt`: cuando se dio el servicio y se termino de cobrar.
+    // Con anticipos, `createdAt` es el dia en que se agendo, que puede ser de
+    // otro mes. Las ventas viejas traen completedAt copiado de createdAt.
     prisma.sale.aggregate({
       where: {
         businessId: business.id,
         status: "COMPLETED",
         active: true,
-        createdAt: { gte: inicio, lte: fin },
+        completedAt: { gte: inicio, lte: fin },
       },
       _sum: { total: true, discount: true },
       _count: true,
@@ -310,5 +313,69 @@ export async function getResumenDinero(desde: string, hasta: string) {
     porCategoria: [...porCategoria.entries()]
       .map(([nombre, monto]) => ({ nombre, monto }))
       .sort((a, b) => b.monto - a.monto),
+  };
+}
+
+/**
+ * Anticipos recibidos cuyo servicio todavia no se da.
+ *
+ * Es dinero que YA esta en el salon pero que no es ingreso todavia: la venta
+ * sigue abierta. Importa sobre todo el efectivo, porque esta fisicamente en
+ * el cajon y al contar la caja parece sobrante si no se sabe de quien es.
+ *
+ * No se filtra por periodo a proposito: es un saldo de hoy, no un dato del
+ * mes. Un anticipo de hace tres semanas sigue en la caja.
+ */
+export async function getAnticiposPendientes() {
+  const business = await requireBusiness(["ADMIN", "RECEPTION"]);
+
+  const negocio = await prisma.business.findUnique({
+    where: { id: business.id },
+    select: { weekStartDay: true },
+  });
+  const corte = negocio?.weekStartDay ?? 1;
+
+  const abiertas = await prisma.sale.findMany({
+    where: { businessId: business.id, status: "PENDING", active: true },
+    include: {
+      payments: { where: { active: true, status: "COMPLETED" } },
+      appointment: true,
+      client: true,
+    },
+    orderBy: { createdAt: "asc" },
+  });
+
+  const detalle = abiertas.map((venta) => {
+    const anticipado = venta.payments.reduce((acc, p) => acc + p.amount, 0);
+    const efectivo = venta.payments
+      .filter((p) => p.method === "CASH")
+      .reduce((acc, p) => acc + p.amount, 0);
+
+    // La semana a la que pertenece es la de la CITA, no la del cobro: es
+    // cuando ese dinero se va a convertir en ingreso.
+    const fechaCita = venta.appointment?.start ?? venta.createdAt;
+    const { inicio, fin } = rangoSemana(new Date(fechaCita), corte);
+
+    return {
+      saleId: venta.id,
+      folio: venta.folio,
+      cliente: venta.appointment?.guestName || venta.client?.name || "Público general",
+      anticipado,
+      efectivo,
+      metodos: [...new Set(venta.payments.map((p) => p.method))],
+      recibidoEl: venta.createdAt.toISOString(),
+      fechaCita: new Date(fechaCita).toISOString(),
+      semanaInicio: inicio.toISOString(),
+      semanaFin: fin.toISOString(),
+      /// La cita ya paso y nadie la cobro: o no llegó, o falta cerrarla.
+      vencida: new Date(fechaCita) < new Date(),
+    };
+  });
+
+  return {
+    total: detalle.reduce((acc, d) => acc + d.anticipado, 0),
+    efectivo: detalle.reduce((acc, d) => acc + d.efectivo, 0),
+    vencidos: detalle.filter((d) => d.vencida).length,
+    detalle,
   };
 }
