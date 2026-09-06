@@ -2,6 +2,7 @@
 import prisma from "@/lib/prisma2";
 import { requireBusiness } from "@/lib/session";
 import { revalidatePath } from "next/cache";
+import { avisarAAdmins } from "@/lib/avisos";
 
 export async function requestAppointmentModification(payload: any) {
   const business = await requireBusiness();
@@ -19,6 +20,32 @@ export async function requestAppointmentModification(payload: any) {
       status: "PENDING",
     },
   });
+
+  // Primer productor real de la campana: una solicitud que nadie ve no se
+  // resuelve. `sourceId` evita que dos guardados seguidos dejen dos avisos
+  // identicos; si esto falla, la solicitud ya quedo guardada y no tiene por
+  // que caerse la pantalla por un aviso.
+  try {
+    const quien = await prisma.employee.findUnique({
+      where: { id: employeeRequesterId },
+      select: { user: { select: { name: true, lastName: true } } },
+    });
+    const nombre = [quien?.user?.name, quien?.user?.lastName].filter(Boolean).join(" ").trim();
+
+    await avisarAAdmins(business.id, {
+      kind: "SOLICITUD",
+      title:
+        action === "REMOVE"
+          ? `${nombre || "Una empleada"} quiere quitar un servicio de una cita`
+          : `${nombre || "Una empleada"} quiere agregar un servicio a una cita`,
+      body: "Ábrela en la agenda para aprobarla o rechazarla.",
+      href: "/calendar",
+      sourceType: "AppointmentServiceRequest",
+      sourceId: request.id,
+    });
+  } catch (e) {
+    console.error("No se pudo crear el aviso de la solicitud:", e);
+  }
 
   revalidatePath("/calendar");
   return request;

@@ -68,6 +68,7 @@ model Business {
   expenses          Expense[]
   expenseCategories ExpenseCategory[]
   expenseTemplates  ExpenseTemplate[]
+  notifications     Notification[]
 }
 
 //////////////////////
@@ -172,6 +173,7 @@ model Employee {
 
   business     Business      @relation(fields: [businessId], references: [id])
   user         User          @relation(fields: [userId], references: [id])
+  notifications Notification[]
   appointments Appointment[]
   reviews      Review[]
   sales        Sale[]
@@ -1057,4 +1059,58 @@ model ExpenseTemplate {
   category ExpenseCategory? @relation(fields: [categoryId], references: [id])
 
   @@index([businessId, active])
+}
+
+//////////////////////
+// 🔔 CAMPANA DE AVISOS
+//////////////////////
+
+/// El color de la campana. Cuatro y no mas: si cada funcion nueva agrega su
+/// propio tipo, en un ano la campana es un arcoiris que nadie lee.
+enum NotificationKind {
+  /// Algo espera TU respuesta: vacaciones, un servicio extra. Ambar.
+  SOLICITUD
+  /// Algo salio mal y hay que verlo: un cobro fallido. Rojo.
+  ALERTA
+  /// Alguien te esta informando: un mensaje del dueno al equipo. Azul.
+  AVISO
+  /// Lo genero GlamOS solo: nomina lista, corte cerrado. Gris.
+  SISTEMA
+}
+
+/// Un renglon POR DESTINATARIO, no uno por evento.
+///
+/// La alternativa era un aviso y una tabla aparte de "quien ya lo leyo". Se
+/// descarto: un salon tiene diez empleadas, no diez mil, y asi el contador de
+/// no leidos es un count con where en vez de un left join, y marcar leido es
+/// actualizar una fila.
+model Notification {
+  id         String   @id @default(uuid())
+  businessId String
+  employeeId String
+
+  kind  NotificationKind @default(AVISO)
+  title String
+  body  String?
+
+  /// A donde lleva el clic. Relativa ("/payroll"), nunca absoluta: cada salon
+  /// vive en su propio dominio.
+  href String?
+
+  /// Que lo origino, para encontrarlo despues y no duplicarlo.
+  sourceType String?
+  sourceId   String?
+
+  /// Une los renglones que nacieron del mismo evento, para poder borrar o
+  /// editar el aviso completo.
+  groupId String?
+
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, readAt, createdAt])
+  @@index([businessId, sourceType, sourceId])
 }
