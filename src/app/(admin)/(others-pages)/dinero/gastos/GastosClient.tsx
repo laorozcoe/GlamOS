@@ -468,8 +468,13 @@ export default function GastosClient() {
         </div>
       </Modal>
 
-      <Modal isOpen={!!porBorrar} onClose={() => setPorBorrar(null)} size="sm" className="p-6">
-        <Label className="mb-2 block text-lg font-bold">¿Eliminar «{porBorrar?.concept}»?</Label>
+      <Modal
+        isOpen={!!porBorrar}
+        onClose={() => setPorBorrar(null)}
+        size="sm"
+        title={`¿Eliminar «${porBorrar?.concept ?? ""}»?`}
+      >
+        <div className="p-5 sm:p-6">
         <p className="mb-6 text-sm text-gray-500">
           Dejará de contar en la utilidad del periodo. Queda guardado como inactivo, no se borra de la
           base.
@@ -481,6 +486,7 @@ export default function GastosClient() {
           <Button className="flex-1 bg-red-600 text-white hover:bg-red-700" onClick={borrar}>
             Eliminar
           </Button>
+        </div>
         </div>
       </Modal>
     </PageShell>

@@ -27,6 +27,18 @@ interface ModalProps {
    *   espacio en un celular.
    */
   mobileVariant?: MobileVariant;
+  /**
+   * Titulo del dialogo. Si se pasa, el Modal dibuja su propia cabecera con el
+   * titulo y el boton de cerrar EN LA MISMA FILA.
+   *
+   * Existe porque el boton de cerrar va posicionado en la esquina y cada
+   * pantalla tenia que acordarse de dejarle hueco con un `pr-16`. Veinticinco
+   * pantallas, veinticinco oportunidades de olvidarlo, y el titulo acababa
+   * debajo de la X. Con la cabecera aqui el empalme no puede ocurrir.
+   */
+  title?: React.ReactNode;
+  /** Linea de apoyo bajo el titulo. Solo se usa si hay `title`. */
+  description?: React.ReactNode;
 }
 
 const SIZES: Record<ModalSize, string> = {
@@ -62,6 +74,8 @@ export const Modal: React.FC<ModalProps> = ({
   isFullscreen = false,
   size = "lg",
   mobileVariant = "centered",
+  title,
+  description,
 }) => {
   const esPantallaCompleta = mobileVariant === "fullscreen";
   // Muchas pantallas ya resolvian el ancho a mano con un `max-w-*` sin prefijo
@@ -164,6 +178,17 @@ export const Modal: React.FC<ModalProps> = ({
         {/* El contenido scrollea dentro del panel, no la página. El padding
             inferior deja libre la zona del indicador de inicio del iPhone, que
             si no se come el último botón. */}
+        {title && (
+          // pr-14 reserva el ancho del boton de cerrar: es la unica linea que
+          // necesita saber que ese boton existe, y vive aqui, no en cada
+          // pantalla.
+          <div className="flex-none border-b border-gray-200 px-5 pb-4 pr-14 pt-5 dark:border-gray-800 sm:px-6 sm:pr-16 sm:pt-6">
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-white sm:text-xl">{title}</h3>
+            {description && (
+              <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">{description}</p>
+            )}
+          </div>
+        )}
         <div className="flex h-full w-full flex-col overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
           {children}
         </div>

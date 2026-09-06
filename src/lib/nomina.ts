@@ -435,6 +435,18 @@ export async function cerrarNomina(
 
   const inicio = new Date(datos.startDate);
   const fin = new Date(datos.endDate);
+
+  // Una semana solo se cierra cuando termino. Cerrar hacia adelante congela
+  // numeros que todavia van a cambiar -faltan ventas, faltan asistencias- y
+  // es justo lo que el cierre existe para evitar.
+  if (fin > new Date()) {
+    throw new Error(
+      `Esa semana no ha terminado. Se podrá cerrar a partir del ${fin.toLocaleDateString("es-MX", {
+        day: "numeric",
+        month: "long",
+      })}.`
+    );
+  }
   const total = datos.payrollData.reduce((acc: number, f: any) => acc + f.totalPay, 0);
 
   // Todo en una transaccion: un cierre a medias -periodo sin renglones- seria

@@ -393,8 +393,13 @@ export default function BonusRulesClient() {
       </Modal>
 
       {/* Confirmar borrado */}
-      <Modal isOpen={!!porBorrar} onClose={() => setPorBorrar(null)} size="sm" className="p-6">
-        <Label className="mb-2 block text-lg font-bold">¿Borrar «{porBorrar?.name}»?</Label>
+      <Modal
+        isOpen={!!porBorrar}
+        onClose={() => setPorBorrar(null)}
+        size="sm"
+        title={`¿Borrar «${porBorrar?.name ?? ""}»?`}
+      >
+        <div className="p-5 sm:p-6">
         <p className="mb-6 text-sm text-gray-500">
           Si este bono ya se otorgó en algún periodo no se borra, se apaga: borrarlo cambiaría
           nóminas que ya pagaste.
@@ -406,6 +411,7 @@ export default function BonusRulesClient() {
           <Button className="flex-1 bg-red-600 text-white hover:bg-red-700" onClick={borrar}>
             Borrar
           </Button>
+        </div>
         </div>
       </Modal>
     </PageShell>

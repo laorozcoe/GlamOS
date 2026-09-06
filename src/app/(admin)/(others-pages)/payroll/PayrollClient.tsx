@@ -190,6 +190,9 @@ export default function PayrollClient() {
   const filas: Fila[] = data?.payrollData ?? [];
   const totalNomina = filas.reduce((acc, f) => acc + f.totalPay, 0);
   const cerrada: boolean = !!data?.cerrada;
+  // Una semana en curso o futura no se puede cerrar: sus numeros todavia van
+  // a cambiar. El servidor lo rechaza igual; esto evita ofrecer el boton.
+  const terminada: boolean = !!data?.endDate && new Date(data.endDate) <= new Date();
   // Derivado, no copiado: al recargar tras otorgar un bono, el detalle abierto
   // se actualiza solo en vez de quedarse con los numeros viejos.
   const seleccionado = filas.find((f) => f.employeeId === seleccionadoId) ?? null;
@@ -362,7 +365,7 @@ export default function PayrollClient() {
             <span className="mr-1 hidden sm:inline">Siguiente</span>
             <ChevronRight className="size-4" />
           </Button>
-          {puedeOtorgar && !cerrada && filas.length > 0 && (
+          {puedeOtorgar && !cerrada && terminada && filas.length > 0 && (
             <Button onClick={() => setConfirmacion("cerrar")} className="h-11">
               <Lock className="mr-2 size-4" /> Cerrar nómina
             </Button>
@@ -370,6 +373,14 @@ export default function PayrollClient() {
         </div>
       }
     >
+      {!cerrada && !terminada && filas.length > 0 && data && (
+        <p className="text-sm text-gray-500">
+          Esta semana todavía no termina, así que aún no se puede cerrar: faltan ventas y
+          asistencias por registrar. Se podrá cerrar a partir del{" "}
+          {new Date(data.endDate).toLocaleDateString("es-MX", { day: "numeric", month: "long" })}.
+        </p>
+      )}
+
       {cerrada && (
         <div className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-gray-50 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-white/10 dark:bg-white/5">
           <div className="flex items-start gap-2.5">
@@ -418,7 +429,7 @@ export default function PayrollClient() {
       >
         {seleccionado && (
           <div className="flex h-full flex-col">
-            <div className="flex items-start justify-between gap-4 border-b border-gray-200 px-5 pb-4 pr-16 pt-5 dark:border-white/5 sm:px-6 sm:pr-20 sm:pt-6">
+            <div className="flex items-start justify-between gap-4 border-b border-gray-200 px-5 pb-4 pr-14 pt-5 dark:border-white/5 sm:px-6 sm:pr-16 sm:pt-6">
               <div className="min-w-0">
                 <h3 className="text-xl font-bold text-gray-800 dark:text-white/90">{seleccionado.name}</h3>
                 <p className="text-sm text-gray-500">
@@ -633,10 +644,14 @@ export default function PayrollClient() {
       </Modal>
 
       {/* Cerrar o reabrir la semana */}
-      <Modal isOpen={!!confirmacion} onClose={() => setConfirmacion(null)} size="sm" className="p-6">
+      <Modal
+        isOpen={!!confirmacion}
+        onClose={() => setConfirmacion(null)}
+        size="sm"
+        title={confirmacion === "reabrir" ? "¿Reabrir esta semana?" : "¿Cerrar esta semana?"}
+      >
         {confirmacion === "cerrar" ? (
-          <>
-            <Label className="mb-2 block text-lg font-bold">¿Cerrar esta semana?</Label>
+          <div className="p-5 sm:p-6">
             <p className="mb-2 text-sm text-gray-500">
               Se guardan {formatCurrency(totalNomina)} repartidos entre {filas.length} personas, tal como
               se ven ahora.
@@ -654,10 +669,9 @@ export default function PayrollClient() {
                 {cerrando ? "Cerrando..." : "Cerrar nómina"}
               </Button>
             </div>
-          </>
+          </div>
         ) : (
-          <>
-            <Label className="mb-2 block text-lg font-bold">¿Reabrir esta semana?</Label>
+          <div className="p-5 sm:p-6">
             <p className="mb-6 text-sm text-gray-500">
               Se borra lo guardado y la nómina vuelve a calcularse con los datos de hoy. Si alguna venta
               de esos días cambió desde que la cerraste, los montos van a salir distintos a los que
@@ -675,7 +689,7 @@ export default function PayrollClient() {
                 {cerrando ? "Reabriendo..." : "Reabrir"}
               </Button>
             </div>
-          </>
+          </div>
         )}
       </Modal>
     </PageShell>
