@@ -180,11 +180,37 @@ function normalizarOrigenes(valor?: string): string[] {
     .filter(Boolean);
 }
 
+// Cada despliegue de preview en Vercel vive en una URL DISTINTA, que nadie
+// puede anotar por adelantado en TRUSTED_ORIGINS: cambia en cada push. Por eso
+// la lista tambien se arma sola con las variables que Vercel inyecta
+// -requieren "Enable access to System Environment Variables", que ya esta
+// activado en el proyecto-:
+//
+//   VERCEL_BRANCH_URL  glam-os-git-<rama>-<equipo>.vercel.app  (vive con la rama)
+//   VERCEL_URL         glam-os-<hash>-<equipo>.vercel.app      (unica por despliegue)
+//
+// Fuera de Vercel las tres estan vacias y esto no agrega nada.
+const origenesDeVercel: string[] = [
+  process.env.VERCEL_BRANCH_URL,
+  process.env.VERCEL_URL,
+  process.env.VERCEL_PROJECT_PRODUCTION_URL,
+]
+  .filter((h): h is string => !!h)
+  .map((h) => `https://${h.replace(/^https?:\/\//, "").replace(/\/+$/, "")}`);
+
+// En un preview la app se abre por su propia URL. Si baseURL sigue apuntando a
+// produccion, Better Auth arma sus rutas contra un dominio que no es el que el
+// navegador tiene enfrente. En produccion no se toca nada.
+const urlBase =
+  process.env.VERCEL_ENV === "preview" && origenesDeVercel[0]
+    ? origenesDeVercel[0]
+    : process.env.BETTER_AUTH_URL;
+
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
-  baseURL: process.env.BETTER_AUTH_URL,
+  baseURL: urlBase,
   emailAndPassword: {
     enabled: true,
     password: {
@@ -207,6 +233,7 @@ export const auth = betterAuth({
     "https://demo-glamos.vercel.app",
     ...normalizarOrigenes(process.env.BETTER_AUTH_URL),
     ...normalizarOrigenes(process.env.TRUSTED_ORIGINS),
+    ...origenesDeVercel,
   ],
   user: {
     additionalFields: {
