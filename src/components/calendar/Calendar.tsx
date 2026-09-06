@@ -432,6 +432,7 @@ export default function CalendarGrid() {
         servicesCategories={logic.servicesCategories}
         appointments={logic.appointments}
         total={logic.total}
+        anticipado={logic.anticipadoDeLaCita}
         paymentStatus={logic.selectedEvent?.extendedProps?.paymentStatus || "UNPAID"}
 
         // State Passing

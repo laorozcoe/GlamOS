@@ -32,6 +32,8 @@ interface BookingModalProps {
     onDeleteAppointment: () => void;
     setCustomer: (customer: any) => void;
     total: number;
+    /** Lo que la clienta ya dejo de anticipo en esta cita. */
+    anticipado?: number;
     flashCategory: string | null;
     onSave: () => void;
     /** Hay un guardado en vuelo: el botón se bloquea para no duplicar la cita. */
@@ -50,7 +52,7 @@ export const BookingModal: React.FC<BookingModalProps> = (props) => {
         employees, selectedEmployee, setSelectedEmployee,
         customer, handleChangeCustomer,
         date, setDate, time, setTime, timeEnd, setTimeEnd,
-        appointments, onDeleteService, total,
+        appointments, onDeleteService, total, anticipado = 0,
         onSave, guardando = false, onOpenPay, onDeleteAppointment, setExtraServicesModal,
         customers, setCustomer, isAdmin, canCreateAppointments, canViewClientData = true, onResolveGhost
     } = props;
@@ -62,6 +64,11 @@ export const BookingModal: React.FC<BookingModalProps> = (props) => {
     const [isProductBrowserOpen, setIsProductBrowserOpen] = useState(false);
 
     // --- HELPERS ---
+    // El anticipo nunca puede pasar del total: si la clienta quito servicios
+    // despues de dejarlo, lo que sobra se resuelve en el cobro, no aqui.
+    const anticipoAplicado = Math.min(anticipado, total);
+    const porCobrar = Math.max(0, total - anticipoAplicado);
+
     const employeeOptions = employees.map((e: any) => ({
         value: e.id,
         label: `${e.user.name} ${e.user.lastName}`
@@ -267,6 +274,12 @@ export const BookingModal: React.FC<BookingModalProps> = (props) => {
                         <div>
                             <Label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider block mb-1">Costo Estimado</Label>
                             <Label className="text-3xl font-black text-gray-900 dark:text-white">${total.toLocaleString()}</Label>
+                            {anticipoAplicado > 0 && (
+                                <p className="mt-1 text-sm font-semibold text-emerald-600 dark:text-emerald-400">
+                                    ${anticipoAplicado.toLocaleString()} de anticipo
+                                    <span className="font-normal text-gray-500 dark:text-gray-400"> &middot; restan ${porCobrar.toLocaleString()}</span>
+                                </p>
+                            )}
                         </div>
                     </div>
 
@@ -284,7 +297,7 @@ export const BookingModal: React.FC<BookingModalProps> = (props) => {
 
                         {isAdmin && (
                             <Button onClick={onOpenPay} className="w-full md:w-auto px-8 bg-green-600 hover:bg-green-700 shadow-lg text-white font-bold">
-                                Cobrar Ahora
+                                {anticipoAplicado > 0 ? `Cobrar $${porCobrar.toLocaleString()}` : "Cobrar Ahora"}
                             </Button>
                         )}
                     </div>

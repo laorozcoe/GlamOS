@@ -151,9 +151,13 @@ export const useCalendarLogic = () => {
 
     // Lo que la clienta ya dejo en la venta abierta de esta cita. El cobro de
     // hoy es el total menos esto.
+    // Solo cuenta si la venta sigue abierta: en una venta ya cobrada estos
+    // mismos pagos son el cobro completo, no un anticipo.
+    const ventaAbiertaDeLaCita =
+        (selectedEvent as any)?.sale?.status === "PENDING" ? (selectedEvent as any).sale : null;
     const anticipadoDeLaCita = isMultiCheckoutMode
         ? 0
-        : ((selectedEvent as any)?.sale?.payments ?? []).reduce(
+        : (ventaAbiertaDeLaCita?.payments ?? []).reduce(
             (acc: number, p: any) => acc + (p.amount ?? 0),
             0
         );
