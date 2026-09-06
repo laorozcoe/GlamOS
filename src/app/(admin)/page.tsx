@@ -297,7 +297,7 @@ export default function DailySummaryScreen() {
       {/* Global Sales Modal */}
       <Modal isOpen={globalModalOpen} onClose={() => setGlobalModalOpen(false)} className="max-w-3xl max-h-[90vh] overflow-y-auto p-6">
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row justify-center items-start sm:items-center gap-4">
+          <div className="flex flex-col sm:flex-row justify-center items-start sm:items-center gap-4 pr-12">
             <Label className="text-2xl font-bold text-gray-800">
               Ventas - {globalModalType === "ALL" ? "Todas" : globalModalType === "CASH" ? "Efectivo" : globalModalType === "CARD" ? "Tarjeta" : "Transferencia"}
             </Label>
@@ -406,7 +406,7 @@ export default function DailySummaryScreen() {
       <Modal isOpen={employeeModalOpen} onClose={() => setEmployeeModalOpen(false)} className="max-w-2xl max-h-[90vh] overflow-y-auto p-6">
         {selectedEmployeeItem && (
           <div className="space-y-6">
-            <Label className="text-2xl font-bold" color="text-brand-500 dark:text-brand-400">Detalle: {selectedEmployeeItem.name}</Label>
+            <Label className="block pr-12 text-2xl font-bold" color="text-brand-500 dark:text-brand-400">Detalle: {selectedEmployeeItem.name}</Label>
 
             {(() => {
               if (!selectedEmployeeItem.sales || selectedEmployeeItem.sales.length === 0) {
