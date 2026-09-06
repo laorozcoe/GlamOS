@@ -55,6 +55,15 @@ export const useCalendarLogic = () => {
     // Cita recien guardada sobre la que se va a preguntar el anticipo. null
     // cuando el salon no pide anticipos o cuando ya se resolvio.
     const [citaParaAnticipo, setCitaParaAnticipo] = useState<string | null>(null);
+
+    // Candado contra el doble clic al guardar o cobrar. Va en una ref y no en
+    // el estado porque setState es asincrono: dos clics muy seguidos leerian
+    // los dos `false` antes de que React vuelva a renderizar, y se crearian
+    // dos citas -o peor, dos ventas-.
+    const guardandoRef = useRef(false);
+    const [guardandoCita, setGuardandoCita] = useState(false);
+    const cobrandoRef = useRef(false);
+    const [cobrando, setCobrando] = useState(false);
     const [saleForModal, setSaleForModal] = useState<any>(null);
 
     const [showMultiCheckout, setShowMultiCheckout] = useState(false);
@@ -472,6 +481,10 @@ export const useCalendarLogic = () => {
             services: appointments
         };
 
+        if (guardandoRef.current) return;
+        guardandoRef.current = true;
+        setGuardandoCita(true);
+
         // El id hace falta para poder registrar el anticipo sobre la cita que
         // se acaba de guardar. Antes se descartaba el resultado del create.
         let citaId: string | null = selectedEvent?.id ?? null;
@@ -500,6 +513,9 @@ export const useCalendarLogic = () => {
 
         } catch (error) {
             console.error("Error guardando:", error);
+        } finally {
+            guardandoRef.current = false;
+            setGuardandoCita(false);
         }
 
         closeModal();
@@ -536,15 +552,29 @@ export const useCalendarLogic = () => {
 
     // Procesar Pago Final
     const handleFinalizePayment = async (paymentData: any) => {
+        // Sin este candado, un doble clic en "Cobrar" crea DOS ventas con sus
+        // pagos: el mismo bug que duplicaba citas, pero con dinero. Va en una
+        // ref porque setState es asincrono y los dos clics leerian `false`.
+        if (cobrandoRef.current) return;
+
         if (!paymentData || typeof paymentData !== 'object') {
             toast.error("Datos de pago inválidos");
             return;
         }
 
-        if (isMultiCheckoutMode) {
-            await processMultiCheckout(paymentData);
-        } else {
-            await processSingleCheckout(paymentData);
+        cobrandoRef.current = true;
+        setCobrando(true);
+        try {
+            if (isMultiCheckoutMode) {
+                await processMultiCheckout(paymentData);
+            } else {
+                await processSingleCheckout(paymentData);
+            }
+        } finally {
+            // Siempre se suelta: si un error dejara el candado puesto, no se
+            // podria volver a cobrar hasta recargar la pagina.
+            cobrandoRef.current = false;
+            setCobrando(false);
         }
     };
 
@@ -951,5 +981,6 @@ export const useCalendarLogic = () => {
         showMultiCheckout, setShowMultiCheckout, handleProceedToMultiPayment,
         saleForModal,
         citaParaAnticipo, setCitaParaAnticipo, recargarAgenda, printAppointmentTicket,
+        guardandoCita, cobrando,
     };
 };

@@ -446,6 +446,7 @@ export default function CalendarGrid() {
         onAddService={logic.addServiceToCart}
         onDeleteService={logic.removeServiceFromCart}
         onSave={logic.handleSaveOrUpdate}
+        guardando={logic.guardandoCita}
         onOpenPay={logic.handleShowPayModal}
         onDeleteAppointment={logic.onDeleteAppointment}
         timeEnd={logic.timeEnd} setTimeEnd={logic.setTimeEnd}

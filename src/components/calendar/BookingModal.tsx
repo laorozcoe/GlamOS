@@ -34,6 +34,8 @@ interface BookingModalProps {
     total: number;
     flashCategory: string | null;
     onSave: () => void;
+    /** Hay un guardado en vuelo: el botón se bloquea para no duplicar la cita. */
+    guardando?: boolean;
     onOpenPay: () => void;
     setExtraServicesModal: (val: boolean) => void;
     isAdmin?: boolean;
@@ -49,7 +51,7 @@ export const BookingModal: React.FC<BookingModalProps> = (props) => {
         customer, handleChangeCustomer,
         date, setDate, time, setTime, timeEnd, setTimeEnd,
         appointments, onDeleteService, total,
-        onSave, onOpenPay, onDeleteAppointment, setExtraServicesModal,
+        onSave, guardando = false, onOpenPay, onDeleteAppointment, setExtraServicesModal,
         customers, setCustomer, isAdmin, canCreateAppointments, canViewClientData = true, onResolveGhost
     } = props;
 
@@ -275,8 +277,8 @@ export const BookingModal: React.FC<BookingModalProps> = (props) => {
                             </Button>
                         )}
                         {canCreateAppointments && (
-                            <Button onClick={onSave} variant="outline" className="flex-1 md:flex-none font-bold">
-                                {isEditing ? "Guardar" : "Agendar"}
+                            <Button onClick={onSave} disabled={guardando} variant="outline" className="flex-1 md:flex-none font-bold">
+                                {guardando ? "Guardando..." : isEditing ? "Guardar" : "Agendar"}
                             </Button>
                         )}
 

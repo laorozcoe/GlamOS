@@ -500,11 +500,17 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                         ) : (
                             <>
                                 <Label className="text-gray-500 font-medium text-xs uppercase tracking-wider mb-1 block">
-                                    Total a Pagar
+                                    {anticipoAplicado > 0 ? "Saldo por Cobrar" : "Total a Pagar"}
                                 </Label>
                                 <Label className="text-5xl font-black text-gray-900 dark:text-white tracking-tight">
-                                    ${total.toLocaleString()}
+                                    ${aCobrar.toLocaleString()}
                                 </Label>
+                                {anticipoAplicado > 0 && (
+                                    <span className="mt-1 block text-sm font-medium text-success-600 dark:text-success-400">
+                                        Ya dejó ${anticipoAplicado.toLocaleString()} de anticipo
+                                        <span className="text-gray-400"> · el servicio vale ${effectiveTotal.toLocaleString()}</span>
+                                    </span>
+                                )}
                             </>
                         )}
                     </div>
