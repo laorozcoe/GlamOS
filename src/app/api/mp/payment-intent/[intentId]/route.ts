@@ -78,7 +78,23 @@ export async function GET(
     );
 
     if (!intentRes.ok) {
-        return NextResponse.json({ error: 'Intent no encontrado', state: 'ERROR' }, { status: intentRes.status });
+        // Separacion deliberada: el CODIGO HTTP habla del transporte y el
+        // `state` del cobro. Un 404 de MP sobre un intent que el mismo nos dio
+        // es un estado del cobro -ya no existe-, asi que se responde 200 con
+        // state ERROR para que el front lo trate como final. Un 5xx de MP si
+        // es un problema de transporte y se propaga como tal, para que el
+        // front reintente en vez de dar el cobro por perdido.
+        if (intentRes.status === 404) {
+            return NextResponse.json({
+                state: 'ERROR',
+                notFound: true,
+                statusDetail: 'El cobro ya no existe en MercadoPago',
+            });
+        }
+        return NextResponse.json(
+            { error: 'MercadoPago no respondio', state: null },
+            { status: 502 }
+        );
     }
 
     const intentData = await intentRes.json();
