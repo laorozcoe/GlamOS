@@ -33,6 +33,55 @@ interface AppliedCoupon {
 
 type TerminalStatus = 'idle' | 'creating' | 'connecting' | 'waiting' | 'processing' | 'approved' | 'rejected' | 'cancelled';
 
+/**
+ * Aviso suave: el cobro sigue vivo, pero algo no esta respondiendo. Se muestra
+ * mientras seguimos consultando, en vez de dejar a la cajera mirando un
+ * spinner que no dice nada.
+ */
+function TerminalAvisoBox({ aviso }: { aviso: string | null }) {
+    if (!aviso) return null;
+    return (
+        <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+            {aviso}
+        </div>
+    );
+}
+
+/**
+ * "Volver a consultar" existe para que nadie tenga que mentirle al sistema.
+ * Cuando el feedback se perdia, la salida era registrar el cobro como
+ * transferencia: la venta cerraba, pero el dinero quedaba mal clasificado y el
+ * corte de caja ya no cuadraba con MercadoPago.
+ */
+function TerminalBotones({
+    onCancelar,
+    onReconsultar,
+    reconsultando,
+}: {
+    onCancelar: () => void;
+    onReconsultar: () => void;
+    reconsultando: boolean;
+}) {
+    return (
+        <div className="flex gap-2">
+            <button
+                onClick={onReconsultar}
+                disabled={reconsultando}
+                className="flex-1 rounded-xl border border-gray-200 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5"
+            >
+                {reconsultando ? 'Consultando…' : 'Volver a consultar'}
+            </button>
+            <button
+                onClick={onCancelar}
+                className="flex-1 py-2 text-sm text-gray-500 transition-colors hover:text-red-600 dark:text-gray-400 dark:hover:text-red-400"
+            >
+                Cancelar cobro
+            </button>
+        </div>
+    );
+}
+
 interface PaymentModalProps {
     isOpen: boolean;
     onClose: () => void;
@@ -79,12 +128,39 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     const [terminalStatus, setTerminalStatus] = useState<TerminalStatus>('idle');
     const [terminalError, setTerminalError] = useState<string | null>(null);
     const [terminalMpFee, setTerminalMpFee] = useState<number | null>(null);
+    // Aviso suave: algo no va bien pero el cobro sigue vivo y seguimos mirando.
+    const [terminalAviso, setTerminalAviso] = useState<string | null>(null);
+    // Segundos desde que se envio el cobro. Sin esto, "Esperando en terminal"
+    // se ve igual a los 3 segundos que a los tres minutos.
+    const [segundosEsperando, setSegundosEsperando] = useState(0);
+    const [reconsultando, setReconsultando] = useState(false);
+
     const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const currentIntentIdRef = useRef<string | null>(null);
-    // Cuenta sondeos consecutivos en estado OPEN para detectar terminal no conectada
+    // Cuenta sondeos consecutivos en estado OPEN: MP deja el intent en OPEN
+    // mientras el cobro todavia no llega al dispositivo.
     const openPollsRef = useRef(0);
-    // ~7 sondeos x 3s ≈ 21s sin que el cobro llegue al dispositivo => no responde
-    const MAX_OPEN_POLLS = 7;
+    // Sondeos consecutivos que no se pudieron leer (403, 500, red caida). Antes
+    // no se contaban: cualquier respuesta ilegible dejaba `state` en undefined,
+    // ninguna rama del if hacia match, y el sondeo seguia cada 3s para siempre
+    // sin decir una palabra. Eso es lo que hacia que el cobro "se perdiera" y
+    // que terminaran registrandolo como transferencia.
+    const fallosRef = useRef(0);
+    const inicioRef = useRef(0);
+    // Lo que se esta cobrando, en refs y no en variables del closure, para que
+    // el boton de "volver a consultar" pueda revisar el mismo intent.
+    const montoEnCursoRef = useRef(0);
+    const cubreTodoRef = useRef(false);
+
+    const POLL_MS = 3000;
+    // 30 x 3s = 90s. Antes eran 21s, y una terminal con la pantalla apagada
+    // tarda mas que eso en despertar: se cancelaba el cobro antes de que
+    // alcanzara a encenderse, y por eso "no se activaba".
+    const MAX_OPEN_POLLS = 30;
+    // 20 x 3s = 60s sin poder leer una sola respuesta.
+    const MAX_FALLOS = 20;
+    // Tope duro: si en 6 minutos nada se movio, algo se rompio en el camino.
+    const TOPE_TOTAL_MS = 6 * 60 * 1000;
     // Evita finalizar la venta más de una vez tras aprobarse el cobro con tarjeta
     const autoFinalizedRef = useRef(false);
 
@@ -94,6 +170,18 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             pollRef.current = null;
         }
     };
+
+    // Cronometro visible mientras la terminal trabaja.
+    useEffect(() => {
+        const activo = ['creating', 'connecting', 'waiting', 'processing'].includes(terminalStatus);
+        if (!activo) return;
+        const id = setInterval(() => {
+            setSegundosEsperando(
+                inicioRef.current ? Math.floor((Date.now() - inicioRef.current) / 1000) : 0
+            );
+        }, 1000);
+        return () => clearInterval(id);
+    }, [terminalStatus]);
 
     // Cancela en MP un intent que quedó en OPEN (cancelable) para permitir reintentar.
     const cancelStuckIntent = (intentId: string) => {
@@ -241,6 +329,156 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     };
 
     // ---- Terminal MP handlers ----
+
+    /**
+     * Pregunta a MP en que va el cobro. La usan el sondeo automatico y el boton
+     * "Volver a consultar".
+     *
+     * La regla que faltaba: una respuesta que no se puede leer NO es silencio.
+     * Antes, un 403 o un 500 dejaban `state` en undefined, ningun `if` hacia
+     * match, y el sondeo seguia latiendo cada tres segundos sin avisar nada.
+     * La cajera veia "Esperando en terminal" para siempre, la tarjeta ya habia
+     * pasado, y para poder cerrar la venta la registraba como transferencia.
+     */
+    const revisarIntent = async (manual: boolean) => {
+        const intentId = currentIntentIdRef.current;
+        if (!intentId || !business?.id) return;
+
+        if (manual) setReconsultando(true);
+
+        const rendirse = (mensaje: string) => {
+            stopPolling();
+            setTerminalAviso(null);
+            setTerminalError(mensaje);
+            setTerminalStatus('rejected');
+        };
+
+        try {
+            const pollRes = await fetch(
+                `/api/mp/payment-intent/${intentId}?businessId=${business.id}&terminalId=${selectedTerminalId}`
+            );
+
+            if (!pollRes.ok) {
+                fallosRef.current += 1;
+
+                // 401/403 no se arregla esperando: la sesion ya no sirve y
+                // ningun reintento va a cambiar eso.
+                if (pollRes.status === 401 || pollRes.status === 403) {
+                    rendirse(
+                        'Se cerro tu sesion mientras cobrabas. El cobro puede haberse hecho en la terminal: ' +
+                        'vuelve a iniciar sesion y revisa el movimiento en MercadoPago ANTES de cobrar otra vez.'
+                    );
+                    return;
+                }
+
+                if (fallosRef.current >= MAX_FALLOS) {
+                    rendirse(
+                        'Llevamos un minuto sin poder consultar la terminal. Revisa en la terminal si el cobro paso ' +
+                        'y usa "Volver a consultar" antes de registrarlo a mano.'
+                    );
+                    return;
+                }
+
+                setTerminalAviso('Sin respuesta de MercadoPago, reintentando...');
+                return;
+            }
+
+            const pollData = await pollRes.json();
+            const state: string | undefined = pollData?.state;
+
+            // Un estado que no reconocemos tampoco es silencio.
+            if (!state) {
+                fallosRef.current += 1;
+                if (fallosRef.current >= MAX_FALLOS) {
+                    rendirse('MercadoPago devolvio una respuesta que no pudimos leer. Revisa la terminal antes de reintentar.');
+                    return;
+                }
+                setTerminalAviso('Respuesta incompleta de MercadoPago, reintentando...');
+                return;
+            }
+
+            // Llego algo legible: se limpia el contador y el aviso.
+            fallosRef.current = 0;
+            setTerminalAviso(null);
+
+            if (inicioRef.current && Date.now() - inicioRef.current > TOPE_TOTAL_MS &&
+                (state === 'OPEN' || state === 'ON_TERMINAL')) {
+                cancelStuckIntent(intentId);
+                currentIntentIdRef.current = null;
+                rendirse('El cobro llevaba demasiado tiempo sin avanzar y se cancelo. Verifica la terminal y vuelve a intentar.');
+                return;
+            }
+
+            if (state === 'OPEN') {
+                openPollsRef.current += 1;
+                // La terminal dormida tarda en despertar y MP mantiene el
+                // intent en OPEN todo ese rato. Solo tras 90s asumimos que no
+                // hay nadie del otro lado.
+                if (openPollsRef.current >= MAX_OPEN_POLLS) {
+                    stopPolling();
+                    cancelStuckIntent(intentId);
+                    currentIntentIdRef.current = null;
+                    setTerminalError('La terminal no respondio en 90 segundos. Revisa que este encendida, con internet y en modo Point, y vuelve a intentar.');
+                    setTerminalStatus('rejected');
+                    return;
+                }
+                setTerminalStatus('connecting');
+            } else if (state === 'ON_TERMINAL') {
+                openPollsRef.current = 0;
+                setTerminalStatus('waiting');
+            } else if (state === 'PROCESSING') {
+                setTerminalStatus('processing');
+            } else if (state === 'FINISHED') {
+                stopPolling();
+                const chargeAmount = montoEnCursoRef.current;
+                setTerminalMpFee(pollData.mpFee ?? null);
+                setPayments(prev => [...prev, {
+                    method: 'CARD',
+                    amount: chargeAmount,
+                    received: chargeAmount,
+                    change: 0,
+                    mpPaymentId: pollData.paymentId ?? null,
+                    mpFee: pollData.mpFee ?? null,
+                    mpNetReceived: pollData.netReceived ?? null,
+                    mpTaxes: pollData.taxes ?? null,
+                    mpReleaseDate: pollData.releaseDate ?? null,
+                }]);
+                setAmountReceived('');
+                currentIntentIdRef.current = null;
+                if (cubreTodoRef.current) {
+                    setTerminalStatus('approved');
+                } else {
+                    setTerminalStatus('idle');
+                    toast.success(`Tarjeta aprobada: $${chargeAmount.toFixed(2)}. Falta cobrar el resto.`);
+                }
+            } else if (state === 'CANCELED') {
+                stopPolling();
+                currentIntentIdRef.current = null;
+                setTerminalStatus('cancelled');
+            } else if (state === 'ERROR') {
+                stopPolling();
+                currentIntentIdRef.current = null;
+                setTerminalError(pollData.rejected
+                    ? `Tarjeta rechazada${pollData.statusDetail ? ` (${pollData.statusDetail})` : ''}. No se cobro nada — intenta de nuevo u otra tarjeta.`
+                    : 'Error en la terminal');
+                setTerminalStatus('rejected');
+            } else {
+                // Estado nuevo o inesperado de MP: no lo inventamos, lo decimos.
+                setTerminalAviso(`Estado no reconocido de la terminal: ${state}`);
+            }
+        } catch {
+            // Red caida del lado del navegador. Cuenta igual que un fallo.
+            fallosRef.current += 1;
+            if (fallosRef.current >= MAX_FALLOS) {
+                rendirse('Se perdio la conexion con internet durante el cobro. Revisa la terminal antes de reintentar.');
+                return;
+            }
+            setTerminalAviso('Sin internet, reintentando...');
+        } finally {
+            if (manual) setReconsultando(false);
+        }
+    };
+
     const handleChargeOnTerminal = async () => {
         if (!selectedTerminalId || !business?.id) return;
         const terminal = terminals.find(t => t.id === selectedTerminalId);
@@ -259,6 +497,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
         setTerminalStatus('creating');
         setTerminalError(null);
+        setTerminalAviso(null);
+        fallosRef.current = 0;
         stopPolling();
 
         try {
@@ -279,68 +519,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             // OPEN al inicio: MP aún no entrega el cobro al dispositivo físico
             setTerminalStatus('connecting');
 
-            pollRef.current = setInterval(async () => {
-                try {
-                    const pollRes = await fetch(
-                        `/api/mp/payment-intent/${data.intentId}?businessId=${business.id}&terminalId=${selectedTerminalId}`
-                    );
-                    const pollData = await pollRes.json();
-                    const state: string = pollData.state;
+            inicioRef.current = Date.now();
+            setSegundosEsperando(0);
+            montoEnCursoRef.current = chargeAmount;
+            cubreTodoRef.current = fullyPays;
 
-                    if (state === 'OPEN') {
-                        openPollsRef.current += 1;
-                        // Si nunca llega al dispositivo, asumimos que no está conectado
-                        if (openPollsRef.current >= MAX_OPEN_POLLS) {
-                            stopPolling();
-                            cancelStuckIntent(data.intentId);
-                            currentIntentIdRef.current = null;
-                            setTerminalError('La terminal no responde. Verifica que esté encendida y conectada a internet, y vuelve a intentar.');
-                            setTerminalStatus('rejected');
-                            return;
-                        }
-                        setTerminalStatus('connecting');
-                    } else if (state === 'ON_TERMINAL') {
-                        openPollsRef.current = 0;
-                        setTerminalStatus('waiting');
-                    } else if (state === 'PROCESSING') {
-                        setTerminalStatus('processing');
-                    } else if (state === 'FINISHED') {
-                        stopPolling();
-                        setTerminalMpFee(pollData.mpFee ?? null);
-                        setPayments(prev => [...prev, {
-                            method: 'CARD',
-                            amount: chargeAmount,
-                            received: chargeAmount,
-                            change: 0,
-                            mpPaymentId: pollData.paymentId ?? null,
-                            mpFee: pollData.mpFee ?? null,
-                            mpNetReceived: pollData.netReceived ?? null,
-                            mpTaxes: pollData.taxes ?? null,
-                            mpReleaseDate: pollData.releaseDate ?? null,
-                        }]);
-                        setAmountReceived('');
-                        if (fullyPays) {
-                            // Cubre el total → se marca aprobado y la venta se finaliza sola
-                            setTerminalStatus('approved');
-                        } else {
-                            // Pago parcial con tarjeta aprobado → seguir cobrando el resto
-                            setTerminalStatus('idle');
-                            toast.success(`Tarjeta aprobada: $${chargeAmount.toFixed(2)}. Falta cobrar el resto.`);
-                        }
-                    } else if (state === 'CANCELED') {
-                        stopPolling();
-                        setTerminalStatus('cancelled');
-                    } else if (state === 'ERROR') {
-                        stopPolling();
-                        setTerminalError(pollData.rejected
-                            ? 'Pago rechazado por el banco. No se cobró nada — intenta de nuevo u otra tarjeta.'
-                            : 'Error en la terminal');
-                        setTerminalStatus('rejected');
-                    }
-                } catch {
-                    // polling errors are non-fatal
-                }
-            }, 3000);
+            pollRef.current = setInterval(() => { revisarIntent(false); }, POLL_MS);
         } catch (e: any) {
             setTerminalError(e.message || 'Error al conectar con la terminal');
             setTerminalStatus('rejected');
@@ -730,13 +914,20 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                                                     <div className="p-4 rounded-xl bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 flex items-center gap-3 text-sm text-blue-800 dark:text-blue-200">
                                                         <Loader2 className="w-5 h-5 animate-spin shrink-0 text-blue-600" />
                                                         <div>
-                                                            <p className="font-bold">Conectando con la terminal...</p>
-                                                            <p className="text-xs opacity-75">Verifica que el dispositivo esté encendido y con internet</p>
+                                                            <p className="font-bold">
+                                                                Despertando la terminal… <span className="tabular-nums font-normal opacity-75">{segundosEsperando}s</span>
+                                                            </p>
+                                                            <p className="text-xs opacity-75">
+                                                                Si tiene la pantalla apagada tarda unos segundos en encenderse. Esperamos hasta 90 s.
+                                                            </p>
                                                         </div>
                                                     </div>
-                                                    <button onClick={handleCancelTerminal} className="w-full py-2 text-sm text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition-colors">
-                                                        Cancelar cobro
-                                                    </button>
+                                                    <TerminalAvisoBox aviso={terminalAviso} />
+                                                    <TerminalBotones
+                                                        onCancelar={handleCancelTerminal}
+                                                        onReconsultar={() => revisarIntent(true)}
+                                                        reconsultando={reconsultando}
+                                                    />
                                                 </>
                                             )}
                                             {terminalStatus === 'waiting' && (
@@ -744,30 +935,38 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                                                     <div className="p-4 rounded-xl bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 flex items-center gap-3 text-sm text-yellow-800 dark:text-yellow-200">
                                                         <Loader2 className="w-5 h-5 animate-spin shrink-0 text-yellow-600" />
                                                         <div>
-                                                            <p className="font-bold">Esperando en terminal</p>
-                                                            <p className="text-xs opacity-75">El cliente debe acercar/insertar su tarjeta</p>
+                                                            <p className="font-bold">
+                                                                Esperando en terminal <span className="tabular-nums font-normal opacity-75">{segundosEsperando}s</span>
+                                                            </p>
+                                                            <p className="text-xs opacity-75">El cliente debe acercar o insertar su tarjeta</p>
                                                         </div>
                                                     </div>
+                                                    <TerminalAvisoBox aviso={terminalAviso} />
                                                     {terminalError && (
                                                         <div className="flex items-center gap-2 p-3 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-400">
                                                             <XCircle className="w-4 h-4 shrink-0" />
                                                             {terminalError}
                                                         </div>
                                                     )}
-                                                    <button onClick={handleCancelTerminal} className="w-full py-2 text-sm text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition-colors">
-                                                        Cancelar cobro
-                                                    </button>
+                                                    <TerminalBotones
+                                                        onCancelar={handleCancelTerminal}
+                                                        onReconsultar={() => revisarIntent(true)}
+                                                        reconsultando={reconsultando}
+                                                    />
                                                 </>
                                             )}
                                             {terminalStatus === 'processing' && (
                                                 <div className="p-4 rounded-xl bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 flex items-center gap-3 text-sm text-blue-800 dark:text-blue-200">
                                                     <Loader2 className="w-5 h-5 animate-spin shrink-0 text-blue-600" />
                                                     <div>
-                                                        <p className="font-bold">Procesando pago...</p>
+                                                        <p className="font-bold">
+                                                            Procesando pago… <span className="tabular-nums font-normal opacity-75">{segundosEsperando}s</span>
+                                                        </p>
                                                         <p className="text-xs opacity-75">No retires la tarjeta</p>
                                                     </div>
                                                 </div>
                                             )}
+                                            {terminalStatus === 'processing' && <TerminalAvisoBox aviso={terminalAviso} />}
                                             {terminalStatus === 'approved' && (
                                                 <div className="p-4 rounded-xl bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 text-sm">
                                                     <div className="flex items-center gap-2 text-green-800 dark:text-green-300 font-bold mb-1">
