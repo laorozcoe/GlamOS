@@ -8,7 +8,7 @@ export default function AdminLayout({
 }) {
 
   return (
-    <div className="min-h-screen xl:flex">
+    <div className="min-h-screen lg:flex">
       {/* <SessionProviderWrapper> */}
       <MainContentArea>
         {children}

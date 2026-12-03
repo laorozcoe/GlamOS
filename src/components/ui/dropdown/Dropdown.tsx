@@ -20,10 +20,14 @@ export const Dropdown: React.FC<DropdownProps> = ({
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (!target || !dropdownRef.current) return;
+      // Solo ignorar clics dentro de ESTE dropdown o su propio contenedor padre (su botón toggle).
+      // Así al abrir otro dropdown del header (ej. Usuario vs Avisos), el anterior se cierra solo.
+      const ownerContainer = dropdownRef.current.parentElement;
       if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(event.target as Node) &&
-        !(event.target as HTMLElement).closest(".dropdown-toggle")
+        !dropdownRef.current.contains(target) &&
+        !(ownerContainer && ownerContainer.contains(target))
       ) {
         onClose();
       }
@@ -41,7 +45,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
     <div
       ref={dropdownRef}
       className={twMerge(
-        "absolute z-40 right-0 mt-2 rounded-xl border border-gray-200 bg-white shadow-theme-lg dark:border-gray-800 dark:bg-gray-dark",
+        "absolute z-50 right-0 mt-2 rounded-xl border border-gray-200 bg-white shadow-theme-lg dark:border-gray-800 dark:bg-gray-dark",
         className
       )}
     >

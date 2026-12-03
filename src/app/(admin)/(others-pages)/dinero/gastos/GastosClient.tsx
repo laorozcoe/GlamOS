@@ -26,7 +26,7 @@ import {
 } from "../actions";
 
 const pesos = (n: number) =>
-  new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(n);
+  `$${Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const ORIGENES = [
   { valor: "CASH", etiqueta: "De la caja", etiquetaCorta: "Caja", icono: <Banknote className="size-3.5 shrink-0" /> },
@@ -37,17 +37,16 @@ const ORIGENES = [
 const etiquetaOrigen = (v: string) => ORIGENES.find((o) => o.valor === v)?.etiqueta ?? v;
 
 function hoyTexto() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return new Date().toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });
 }
 
 function mesActual() {
-  const hoy = new Date();
-  const texto = (d: Date) =>
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const [y, m] = hoyTexto().split("-").map(Number);
+  const ultimoDia = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const mm = String(m).padStart(2, "0");
   return {
-    desde: texto(new Date(hoy.getFullYear(), hoy.getMonth(), 1)),
-    hasta: texto(new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0)),
+    desde: `${y}-${mm}-01`,
+    hasta: `${y}-${mm}-${String(ultimoDia).padStart(2, "0")}`,
   };
 }
 

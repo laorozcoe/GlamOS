@@ -1,5 +1,6 @@
 "use client";
 import React, { useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { twMerge } from "tailwind-merge";
 
 type ModalSize = "sm" | "md" | "lg" | "xl" | "2xl" | "full";
@@ -140,7 +141,7 @@ export const Modal: React.FC<ModalProps> = ({
         traeAnchoPropio ? "" : SIZES[size]
       );
 
-  return (
+  const modalNode = (
     <div
       className={twMerge(
         "modal fixed inset-0 z-99999 flex justify-center overflow-hidden",
@@ -192,10 +193,15 @@ export const Modal: React.FC<ModalProps> = ({
             )}
           </div>
         )}
-        <div className="flex h-full w-full flex-col overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
+        <div className="flex min-h-0 flex-1 w-full flex-col overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
           {children}
         </div>
       </div>
     </div>
   );
+
+  // Portal directo a document.body: impide que ancestros con backdrop-blur,
+  // transform o z-index (como AppHeader) recorten o aplasten el modal.
+  if (typeof document === "undefined") return modalNode;
+  return createPortal(modalNode, document.body);
 };

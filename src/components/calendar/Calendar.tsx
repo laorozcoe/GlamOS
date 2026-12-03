@@ -8,7 +8,7 @@ import DepositModal from "@/components/calendar/DepositModal";
 import { MultiCheckoutModal } from "@/components/calendar/MultiCheckoutModal";
 import { ExtraServiceModal } from "@/components/calendar/ExtraServiceModal";
 import { useCalendarLogic } from "@/components/calendar/useCalendar";
-import { Banknote, CalendarDays, ChevronLeft, ChevronRight, CheckCircle2, Clock } from 'lucide-react';
+import { Banknote, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, CheckCircle2, Clock } from 'lucide-react';
 import { useBusiness } from "@/context/BusinessContext";
 
 // --- CONFIGURACIÓN ---
@@ -290,19 +290,33 @@ export default function CalendarGrid() {
               </button>
             )}
 
-            {/* Botón de Cobro Múltiple */}
-            {userInfo?.role !== "EMPLOYEE" && (
-              <button
-                type="button"
-                onClick={() => logic.setShowMultiCheckout(true)}
-                className="ml-auto flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-700 hover:bg-emerald-100 active:scale-95 dark:border-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300"
-                aria-label="Cobrar varias citas"
-                title="Cobro múltiple"
-              >
-                <Banknote className="h-4 w-4" />
-                <span className="hidden sm:inline">Cobro múltiple</span>
-              </button>
-            )}
+            {/* Acciones rápidas derecha (escritorio/tablet) */}
+            <div className="ml-auto flex items-center gap-2 shrink-0">
+              {(userInfo?.role !== "EMPLOYEE" || userInfo?.canCreate) && (
+                <button
+                  type="button"
+                  onClick={logic.handleNewEventButton}
+                  className="hidden sm:inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-brand-500 px-3.5 text-xs font-bold text-white shadow-xs hover:bg-brand-600 active:scale-95 transition-all"
+                >
+                  <CalendarPlus className="h-4 w-4" />
+                  <span>Nueva Cita</span>
+                </button>
+              )}
+
+              {/* Botón de Cobro Múltiple */}
+              {userInfo?.role !== "EMPLOYEE" && (
+                <button
+                  type="button"
+                  onClick={() => logic.setShowMultiCheckout(true)}
+                  className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-700 hover:bg-emerald-100 active:scale-95 dark:border-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300"
+                  aria-label="Cobrar varias citas"
+                  title="Cobro múltiple"
+                >
+                  <Banknote className="h-4 w-4" />
+                  <span className="hidden sm:inline">Cobro múltiple</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {/* PÍLDORAS DE FILTRO POR ESPECIALISTA (1 toque, scroll horizontal en móvil) */}

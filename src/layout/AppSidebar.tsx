@@ -374,7 +374,7 @@ const AppSidebar: React.FC = () => {
 
   return (
     <aside
-      className={`fixed top-0 left-0 flex flex-col px-5 bg-white dark:bg-gray-900 dark:border-gray-800 text-gray-900 h-dvh pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-transform duration-300 ease-in-out z-[9995] lg:z-30 border-r border-gray-200 shadow-2xl lg:shadow-none
+      className={`fixed top-0 left-0 flex flex-col px-5 bg-white dark:bg-gray-900 dark:border-gray-800 text-gray-900 h-dvh pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-transform duration-300 ease-in-out z-[9995] lg:z-50 border-r border-gray-200 shadow-2xl lg:shadow-none
         ${isExpanded || isMobileOpen
           ? "w-[290px]"
           : isHovered
