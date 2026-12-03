@@ -9,7 +9,7 @@ import { deTextoFecha, rangoSemana } from "@/lib/periodo";
 import { resumenAsistencia } from "@/lib/nomina";
 
 export async function getAttendanceByDate(dateStr: string) {
-  const business = await requireBusiness();
+  const business = await requireBusiness(["ADMIN", "RECEPTION"]);
   if (!business) throw new Error("No business found");
 
   const selectedDate = deTextoFecha(dateStr);
@@ -23,7 +23,9 @@ export async function getAttendanceByDate(dateStr: string) {
 
   const employees = await prisma.employee.findMany({
     where: { businessId: business.id, active: true },
-    include: { user: true },
+    include: {
+      user: { select: { id: true, name: true, lastName: true } },
+    },
   });
 
   const attendances = await prisma.attendance.findMany({
@@ -84,7 +86,7 @@ export async function getAttendanceByDate(dateStr: string) {
 }
 
 export async function upsertManyAttendances(records: any[], dateStr: string) {
-  const business = await requireBusiness();
+  const business = await requireBusiness(["ADMIN", "RECEPTION"]);
   if (!business) throw new Error("No business found");
 
   const selectedDate = deTextoFecha(dateStr);

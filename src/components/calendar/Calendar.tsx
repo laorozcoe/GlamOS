@@ -1,5 +1,4 @@
 "use client"
-// NUEVO: Importamos useState de React
 import { useState, useMemo, useEffect } from "react";
 
 import { BookingModal } from "@/components/calendar/BookingModal";
@@ -7,79 +6,42 @@ import { PaymentModal } from "@/components/calendar/PaymentModal";
 import { SaleDetailsModal } from "@/components/calendar/SaleDetailsModal";
 import DepositModal from "@/components/calendar/DepositModal";
 import { MultiCheckoutModal } from "@/components/calendar/MultiCheckoutModal";
-import DateField from "@/components/form/DateField";
 import { ExtraServiceModal } from "@/components/calendar/ExtraServiceModal";
 import { useCalendarLogic } from "@/components/calendar/useCalendar";
-import PageBreadcrumb from "@/components/common/PageBreadCrumb";
-import InputField from "@/components/form/input/InputField";
-import Button from "@/components/ui/button/Button";
-import { toast } from "react-toastify";
-import Select from "../form/Select";
-import Label from "../form/Label";
-import { Banknote } from 'lucide-react';
+import { Banknote, CalendarDays, ChevronLeft, ChevronRight, CheckCircle2, Clock } from 'lucide-react';
 import { useBusiness } from "@/context/BusinessContext";
 
 // --- CONFIGURACIÓN ---
 const HOUR_HEIGHT = 80; // Altura de cada hora en pixeles
 const TIMEZONE = 'America/Mexico_City';
 
-// --- DATOS MOCK (Simulados) ---
-const columns = [
-  { id: 1, name: 'Estación 1 (Uñas)' },
-  { id: 2, name: 'Estación 2 (Cabello)' },
-  { id: 3, name: 'Estación 3 (Pestañas)' },
-];
-
 const colors: string[] = [
-  'bg-blue-100 border-blue-300 text-blue-700 dark:bg-blue-700 dark:border-blue-300 dark:text-blue-100',
-  'bg-purple-100 border-purple-300 text-purple-700 dark:bg-purple-700 dark:border-purple-300 dark:text-purple-100',
-  'bg-pink-100 border-pink-300 text-pink-700 dark:bg-pink-700 dark:border-pink-300 dark:text-pink-100',
-  'bg-green-100 border-green-300 text-green-700 dark:bg-green-700 dark:border-green-300 dark:text-green-100',
-  'bg-amber-100 border-amber-300 text-amber-700 dark:bg-amber-700 dark:border-amber-300 dark:text-amber-100',
-  'bg-cyan-100 border-cyan-300 text-cyan-700 dark:bg-cyan-700 dark:border-cyan-300 dark:text-cyan-100',
-  'bg-indigo-100 border-indigo-300 text-indigo-700 dark:bg-indigo-700 dark:border-indigo-300 dark:text-indigo-100',
-  'bg-rose-100 border-rose-300 text-rose-700 dark:bg-rose-700 dark:border-rose-300 dark:text-rose-100',
-  'bg-lime-100 border-lime-300 text-lime-700 dark:bg-lime-700 dark:border-lime-300 dark:text-lime-100',
-  'bg-orange-100 border-orange-300 text-orange-700 dark:bg-orange-700 dark:border-orange-300 dark:text-orange-100',
-]
-
-// Aquí definimos las citas manualmente para probar el empalme
-const appointments = [
-  // Cita Normal (1 hora)
-  {
-    id: 'cita-1',
-    colId: 1,
-    title: 'Manicure Gel',
-    start: '09:00',
-    duration: 60, // minutos
-    color: 'bg-blue-100 border-blue-300 text-blue-700',
-    width: '100%', left: '0%'
-  },
-  // --- EL EMPALME (Overlapping) ---
-  // Cita 2: Empieza 10:30 (Choca con la de abajo)
-  {
-    id: 'cita-2',
-    colId: 2,
-    title: 'Corte Dama',
-    start: '10:30',
-    duration: 60,
-    color: 'bg-purple-100 border-purple-300 text-purple-700',
-    // width: '50%', left: '0%' // Ocupa la mitad izquierda
-    width: '100%', left: '0%'
-  },
-  // Cita 3: Empieza 11:00 (Choca con la de arriba)
-  {
-    id: 'cita-3',
-    colId: 3,
-    title: 'Tinte Raíz',
-    start: '11:00',
-    duration: 90,
-    color: 'bg-pink-100 border-pink-300 text-pink-700',
-    // width: '50%', left: '50%' // Ocupa la mitad derecha
-    width: '100%', left: '0%'
-  },
-
+  'bg-blue-100 border-blue-400 text-blue-800 dark:bg-blue-900/70 dark:border-blue-400 dark:text-blue-100',
+  'bg-purple-100 border-purple-400 text-purple-800 dark:bg-purple-900/70 dark:border-purple-400 dark:text-purple-100',
+  'bg-pink-100 border-pink-400 text-pink-800 dark:bg-pink-900/70 dark:border-pink-400 dark:text-pink-100',
+  'bg-emerald-100 border-emerald-400 text-emerald-800 dark:bg-emerald-900/70 dark:border-emerald-400 dark:text-emerald-100',
+  'bg-amber-100 border-amber-400 text-amber-800 dark:bg-amber-900/70 dark:border-amber-400 dark:text-amber-100',
+  'bg-cyan-100 border-cyan-400 text-cyan-800 dark:bg-cyan-900/70 dark:border-cyan-400 dark:text-cyan-100',
+  'bg-indigo-100 border-indigo-400 text-indigo-800 dark:bg-indigo-900/70 dark:border-indigo-400 dark:text-indigo-100',
+  'bg-rose-100 border-rose-400 text-rose-800 dark:bg-rose-900/70 dark:border-rose-400 dark:text-rose-100',
+  'bg-lime-100 border-lime-400 text-lime-800 dark:bg-lime-900/70 dark:border-lime-400 dark:text-lime-100',
+  'bg-orange-100 border-orange-400 text-orange-800 dark:bg-orange-900/70 dark:border-orange-400 dark:text-orange-100',
 ];
+
+const WEEKDAYS_ES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const MONTHS_ES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+const formatReadableDate = (dateStr: string) => {
+  if (!dateStr) return "";
+  const [y, m, d] = dateStr.split('-').map(Number);
+  if (!y || !m || !d) return dateStr;
+  // Determinista entre servidor (Node) y cliente (Chrome/Safari) sin diferencias de ICU
+  const utcDate = new Date(Date.UTC(y, m - 1, d));
+  if (isNaN(utcDate.getTime())) return dateStr;
+  const weekday = WEEKDAYS_ES[utcDate.getUTCDay()];
+  const month = MONTHS_ES[m - 1];
+  return `${weekday} ${d} ${month}`;
+};
 
 const formatTime = (dateInput: any) => {
   const date = new Date(dateInput);
@@ -144,15 +106,17 @@ export default function CalendarGrid() {
   // NUEVO: Estado para controlar el empleado seleccionado en el dropdown
   const [selectedEmpFilter, setSelectedEmpFilter] = useState<string>("ALL");
 
-  // NUEVO: Tiempo Actual para la Línea de Tiempo
-  const [currentTime, setCurrentTime] = useState<Date>(new Date());
+  // Tiempo actual solo en cliente tras montar (evita mismatch de hidratación SSR vs cliente)
+  const [currentTime, setCurrentTime] = useState<Date | null>(null);
   useEffect(() => {
+    setCurrentTime(new Date());
     const timer = setInterval(() => setCurrentTime(new Date()), 60000); // 1 minuto
     return () => clearInterval(timer);
   }, []);
 
   const isToday = () => {
-    const { year, month, day } = getMexTimeParts(new Date());
+    const refDate = currentTime ?? new Date();
+    const { year, month, day } = getMexTimeParts(refDate);
     const [y, m, d] = logic.currentDate.split('-').map(Number);
     return year === y && month === m && day === d;
   };
@@ -161,15 +125,8 @@ export default function CalendarGrid() {
   // última cubre su propia hora completa.
   const minutosDeLaRejilla = (endHour - startHour + 1) * 60;
 
-  /**
-   * Posición de la línea de "ahora", o null si la hora actual queda fuera del
-   * horario dibujado.
-   *
-   * Antes solo se comprobaba el límite inferior (antes de abrir). Pasada la
-   * hora de cierre el valor seguía creciendo y la línea terminaba flotando
-   * debajo de la rejilla, en el hueco vacío.
-   */
   const getLineTop = (): number | null => {
+    if (!currentTime) return null;
     const { hour: h, minute: m } = getMexTimeParts(currentTime);
     const minutosDesdeApertura = (h - startHour) * 60 + m;
 
@@ -180,7 +137,7 @@ export default function CalendarGrid() {
     return (minutosDesdeApertura / 60) * HOUR_HEIGHT;
   };
 
-  const lineTop = isToday() ? getLineTop() : null;
+  const lineTop = currentTime && isToday() ? getLineTop() : null;
 
   const userInfo = logic.getUserInfo ? logic.getUserInfo() : null;
 
@@ -265,159 +222,279 @@ export default function CalendarGrid() {
     return processedEvents;
   };
 
-  const employeeOptions = [
-    { value: "ALL", label: "Todas las estaciones" },
-    ...logic.employees.map((employee: any) => ({
-      value: String(employee.id), // Nos aseguramos de que sea string, como pide la interfaz Option
-      label: employee.user.name,
-    })),
-  ];
+  const positionedEventsByEmployee = useMemo(() => {
+    const positioned = calculateEventPositions(logic.events);
+    const map = new Map<string, any[]>();
+    for (const ev of positioned) {
+      const list = map.get(ev.employeeId) || [];
+      list.push(ev);
+      map.set(ev.employeeId, list);
+    }
+    return map;
+  }, [logic.events]);
+
+  const isViewingToday = isToday();
+  const readableDate = formatReadableDate(logic.currentDate);
+  const gridMinWidth = displayedEmployees.length > 1
+    ? `${56 + displayedEmployees.length * 160}px`
+    : undefined;
 
   return (
     <>
-      <div className="min-h-screen rounded-2xl border border-gray-200 bg-white px-5 py-7 dark:border-gray-800 dark:bg-white/3 xl:px-10 xl:py-12">
-        {/* HEADER: Modificamos el layout para que incluya el Select */}
-        <div className="flex flex-col md:flex-row justify-between items-center gap-4 mb-4">
-
-          {/* Controles de Fecha
-              La fila no se envuelve: las flechas y el boton de cobro se
-              quedan del tamano justo -shrink-0- y el campo de fecha absorbe
-              lo que sobre -flex-1 min-w-0-. Antes el campo pedia su ancho
-              natural y en un telefono angosto la fila se desbordaba. */}
-          <div className="flex w-full flex-nowrap items-center gap-2 md:w-auto">
-            <Button
-              onClick={() => { logic.handleUpdateDate(-1) }}
-              className="shrink-0 px-3.5 sm:px-5"
+      <div className="rounded-2xl border border-gray-200 bg-white p-3 sm:p-5 dark:border-gray-800 dark:bg-white/3">
+        {/* HEADER COMPACTO: Fecha + Hoy + Cobro Múltiple */}
+        <div className="flex flex-col gap-3 mb-3">
+          <div className="flex w-full items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => logic.handleUpdateDate(-1)}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 active:scale-95 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
               aria-label="Día anterior"
-            >&lt;</Button>
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
 
-            <DateField
-              value={logic.currentDate}
-              onChange={(date) => logic.setCurrentDate(date)}
-              containerClassName="min-w-0 flex-1 md:w-[190px] md:flex-none"
-            />
+            {/* Píldora de fecha legible con selector nativo invisible encima */}
+            <label className="relative flex h-10 min-w-0 flex-1 sm:flex-none sm:min-w-[210px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-gray-200 bg-gray-50 px-3 text-sm font-bold text-gray-800 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+              <CalendarDays className="h-4 w-4 shrink-0 text-brand-500" />
+              <span className="truncate">
+                {isViewingToday ? `Hoy · ${readableDate}` : readableDate}
+              </span>
+              <input
+                type="date"
+                value={logic.currentDate}
+                onChange={(e) => {
+                  if (e.target.value) logic.setCurrentDate(e.target.value);
+                }}
+                aria-label="Seleccionar fecha"
+                className="field-datetime absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              />
+            </label>
 
-            <Button
-              onClick={() => { logic.handleUpdateDate(1) }}
-              className="shrink-0 px-3.5 sm:px-5"
+            <button
+              type="button"
+              onClick={() => logic.handleUpdateDate(1)}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 active:scale-95 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
               aria-label="Día siguiente"
-            >&gt;</Button>
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
+
+            {!isViewingToday && (
+              <button
+                type="button"
+                onClick={logic.goToToday}
+                className="h-10 shrink-0 rounded-xl border border-brand-200 bg-brand-50 px-3 text-xs font-bold text-brand-700 hover:bg-brand-100 active:scale-95 dark:border-brand-800 dark:bg-brand-900/30 dark:text-brand-300"
+              >
+                Hoy
+              </button>
+            )}
 
             {/* Botón de Cobro Múltiple */}
             {userInfo?.role !== "EMPLOYEE" && (
-              <Button
+              <button
+                type="button"
                 onClick={() => logic.setShowMultiCheckout(true)}
-                variant="outline"
-                className="shrink-0 border-gray-300 bg-white px-3.5 font-bold text-gray-700 shadow-sm sm:px-5"
+                className="ml-auto flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-700 hover:bg-emerald-100 active:scale-95 dark:border-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300"
                 aria-label="Cobrar varias citas"
+                title="Cobro múltiple"
               >
-                <Banknote color="green" />
-              </Button>
+                <Banknote className="h-4 w-4" />
+                <span className="hidden sm:inline">Cobro múltiple</span>
+              </button>
             )}
           </div>
 
-          {/* NUEVO: Select de Empleados (útil para móvil y escritorio) */}
-          {userInfo?.role !== "EMPLOYEE" && (
-            <div className="w-full md:w-64">
-              <Select
-                options={employeeOptions}
-                value={selectedEmpFilter}
-                onChange={setSelectedEmpFilter}
-              />
+          {/* PÍLDORAS DE FILTRO POR ESPECIALISTA (1 toque, scroll horizontal en móvil) */}
+          {userInfo?.role !== "EMPLOYEE" && logic.employees.length > 1 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+              <button
+                type="button"
+                onClick={() => setSelectedEmpFilter("ALL")}
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  selectedEmpFilter === "ALL"
+                    ? "bg-brand-500 text-white shadow-xs"
+                    : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300"
+                }`}
+              >
+                Todas ({logic.events.length})
+              </button>
+              {logic.employees.map((employee: any) => {
+                const count = (positionedEventsByEmployee.get(employee.id) || []).length;
+                const active = selectedEmpFilter === String(employee.id);
+                return (
+                  <button
+                    key={employee.id}
+                    type="button"
+                    onClick={() => setSelectedEmpFilter(String(employee.id))}
+                    className={`shrink-0 flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                      active
+                        ? "bg-brand-500 text-white shadow-xs"
+                        : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300"
+                    }`}
+                  >
+                    <span>{employee.user.name}</span>
+                    {count > 0 && (
+                      <span
+                        className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                          active
+                            ? "bg-white/25 text-white"
+                            : "bg-white text-gray-700 dark:bg-gray-700 dark:text-gray-200"
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
-        <div className="flex-none bg-gray-50 dark:bg-gray-900 border-b border-gray-200 z-20">
-          {/* NUEVO: Usamos displayedEmployees.length en lugar de logic.employees.length */}
-          <div className="grid" style={{ gridTemplateColumns: `60px repeat(${displayedEmployees.length}, 1fr)` }}>
-            <div className="p-3 border-r border-gray-200"></div>
-            {/* NUEVO: Iteramos sobre displayedEmployees */}
-            {displayedEmployees.map((employee: any) => (
-              <div key={employee.id} className="p-3 text-center font-bold text-gray-700 border-r border-gray-200 last:border-r-0">
-                <Label> {employee.user.name}</Label>
-              </div>
-            ))}
-          </div>
-        </div>
-        {/* BODY CON SCROLL */}
-        <div className="flex-1 overflow-y-auto relative custom-scrollbar">
-          <div className="relative min-h-160">
-            {/* 1. GRILLA DE FONDO */}
-            {hours.map((hour) => (
-              <div key={hour} className="flex border-b border-gray-100" style={{ height: `${HOUR_HEIGHT}px` }}>
-                <div className="w-15 flex-none border-r border-gray-100 bg-gray-50 dark:bg-gray-900  text-xs text-gray-500 flex justify-center pt-2 relative">
-                  <Label className=" bg-gray-50 dark:bg-gray-900 px-1">{hour}:00</Label>
-                </div>
-                {/* NUEVO: Iteramos sobre displayedEmployees */}
-                {displayedEmployees.map((employee: any) => (
-                  <div
-                    key={employee.id}
-                    className="flex-1 border-r border-gray-100 relative last:border-r-0 cursor-pointer hover:bg-blue-50/30 transition-colors"
-                    onClick={(e) => {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      const y = e.clientY - rect.top;
-                      const isHalfHour = y > (HOUR_HEIGHT / 2);
-                      const minutes = isHalfHour ? '30' : '00';
-                      const formattedHour = hour.toString().padStart(2, '0');
-                      const timeString = `${formattedHour}:${minutes}`;
 
-                      logic.handleDateClick(employee, timeString);
-                    }}
+        {/* GRILLA UNIFICADA (scroll X + Y sincronizado, headers y horas fijos) */}
+        <div className="relative h-[calc(100svh-255px)] min-h-[440px] lg:h-[calc(100svh-215px)] overflow-auto rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 custom-scrollbar">
+          {logic.loadingEvents && (
+            <div className="sticky top-12 left-1/2 z-40 pointer-events-none flex justify-center -mb-7">
+              <span className="rounded-full bg-gray-900/80 px-3 py-1 text-[11px] font-semibold text-white shadow-md backdrop-blur-xs dark:bg-white/90 dark:text-gray-900">
+                Actualizando citas...
+              </span>
+            </div>
+          )}
+
+          {logic.loadingCatalogs && displayedEmployees.length === 0 ? (
+            <div className="flex h-full items-center justify-center p-8 text-sm text-gray-400 animate-pulse">
+              Cargando agenda del salón...
+            </div>
+          ) : displayedEmployees.length === 0 ? (
+            <div className="flex h-full items-center justify-center p-8 text-sm text-gray-500">
+              No hay especialistas activos para mostrar.
+            </div>
+          ) : (
+            <div style={{ minWidth: gridMinWidth }} className="w-full">
+              {/* CABECERA STICKY DE ESPECIALISTAS */}
+              <div className="sticky top-0 z-30 flex border-b border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-900">
+                <div className="sticky left-0 z-40 w-14 shrink-0 border-r border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-900" />
+                {displayedEmployees.map((employee: any, idx: number) => {
+                  const empCount = (positionedEventsByEmployee.get(employee.id) || []).length;
+                  return (
+                    <div
+                      key={employee.id}
+                      className="flex flex-1 min-w-[160px] items-center justify-center gap-1.5 border-r border-gray-200 px-2.5 py-2.5 text-center last:border-r-0 dark:border-gray-800"
+                    >
+                      <span className="truncate text-xs sm:text-sm font-bold text-gray-800 dark:text-gray-100">
+                        {employee.user.name}
+                      </span>
+                      <span className="shrink-0 rounded-full bg-gray-200/80 px-1.5 py-0.5 text-[10px] font-bold text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                        {empCount}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* CUERPO DE HORAS Y EVENTOS */}
+              <div className="relative">
+                {/* 1. GRILLA DE FONDO */}
+                {hours.map((hour) => (
+                  <div
+                    key={hour}
+                    className="flex border-b border-gray-100 dark:border-gray-800/80"
+                    style={{ height: `${HOUR_HEIGHT}px` }}
                   >
-                    <div className="absolute top-1/2 left-0 w-full border-t border-dashed border-gray-200 pointer-events-none"></div>
+                    <div className="sticky left-0 z-20 flex w-14 shrink-0 justify-center border-r border-gray-200 bg-gray-50/95 pt-1.5 text-[11px] font-semibold text-gray-500 dark:border-gray-800 dark:bg-gray-900/95 dark:text-gray-400">
+                      {hour}:00
+                    </div>
+                    {displayedEmployees.map((employee: any) => (
+                      <div
+                        key={employee.id}
+                        className="relative flex-1 min-w-[160px] cursor-pointer border-r border-gray-100 transition-colors last:border-r-0 hover:bg-brand-50/40 dark:border-gray-800/80 dark:hover:bg-brand-900/15"
+                        onClick={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          const y = e.clientY - rect.top;
+                          const isHalfHour = y > (HOUR_HEIGHT / 2);
+                          const minutes = isHalfHour ? '30' : '00';
+                          const formattedHour = hour.toString().padStart(2, '0');
+                          const timeString = `${formattedHour}:${minutes}`;
+
+                          logic.handleDateClick(employee, timeString);
+                        }}
+                      >
+                        <div className="pointer-events-none absolute top-1/2 left-0 w-full border-t border-dashed border-gray-200/80 dark:border-gray-800" />
+                      </div>
+                    ))}
                   </div>
                 ))}
+
+                {/* 2. CAPA DE EVENTOS */}
+                <div className="pointer-events-none absolute top-0 left-14 right-0 bottom-0 flex">
+                  {/* LÍNEA DE TIEMPO ACTUAL */}
+                  {lineTop !== null && (
+                    <div
+                      className="absolute left-0 right-0 z-20 flex items-center"
+                      style={{ top: `${lineTop}px` }}
+                    >
+                      <div className="h-2.5 w-2.5 rounded-full bg-brand-500 -ml-1.5 shadow-xs" />
+                      <div className="w-full border-t-2 border-brand-500 shadow-xs" />
+                    </div>
+                  )}
+
+                  {displayedEmployees.map((employee: any, index: number) => {
+                    const empEvents = positionedEventsByEmployee.get(employee.id) || [];
+                    const paletteClass = colors[index % colors.length];
+
+                    return (
+                      <div key={employee.id} className="relative flex-1 min-w-[160px]">
+                        {empEvents.map((event: any) => {
+                          const duration = getDurationInMinutes(event.start, event.end);
+                          const pos = getPositionStyles(formatTime(event.start), duration, startHour);
+                          const isLoading = logic.loadingEventId === event.id;
+                          const isPaid = event.paymentStatus === "PAID";
+                          const hasDeposit = !isPaid && event.sale?.status === "PENDING" && (event.sale?.payments?.length ?? 0) > 0;
+
+                          return (
+                            <div
+                              key={event.id}
+                              className={`absolute overflow-hidden min-h-[44px] px-2 py-1.5 rounded-lg border-l-4 dark:border shadow-xs text-xs font-medium cursor-pointer hover:brightness-95 active:scale-[0.98] pointer-events-auto transition-all ${paletteClass} ${isLoading ? 'animate-pulse opacity-60 scale-95 duration-150' : ''}`}
+                              style={{
+                                top: pos.top,
+                                height: pos.height,
+                                width: event.width || "100%",
+                                left: event.left || "0%",
+                                zIndex: 10,
+                              }}
+                              onClick={() => logic.handleEventClick(event)}
+                            >
+                              <div className="flex items-start justify-between gap-1">
+                                <span className="truncate font-bold leading-tight">
+                                  {userInfo?.canViewClientData !== false ? event.title : "Cita"}
+                                </span>
+                                {isPaid && (
+                                  <span className="shrink-0 inline-flex items-center gap-0.5 rounded-full bg-emerald-600 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                                    <CheckCircle2 className="h-2.5 w-2.5" />
+                                    Pagada
+                                  </span>
+                                )}
+                                {hasDeposit && (
+                                  <span className="shrink-0 inline-flex items-center gap-0.5 rounded-full bg-amber-500 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                                    <Clock className="h-2.5 w-2.5" />
+                                    Anticipo
+                                  </span>
+                                )}
+                              </div>
+                              <div className="mt-0.5 truncate text-[11px] opacity-80">
+                                {formatTime(event.start)} · {duration}m
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            ))}
-
-            {/* 2. CAPA DE EVENTOS */}
-            <div className="absolute top-0 left-0 w-full h-full pointer-events-none pl-15 flex">
-
-              {/* LÍNEA DE TIEMPO ACTUAL */}
-              {lineTop !== null && (
-                <div
-                  className="absolute left-15 w-[calc(100%-60px)] z-50 flex items-center"
-                  style={{ top: `${lineTop}px` }}
-                >
-                  <div className="w-2 h-2 rounded-full bg-brand-500 absolute -left-1"></div>
-                  <div className="w-full border-t border-brand-500 shadow-sm relative"></div>
-                </div>
-              )}
-
-              {/* NUEVO: Iteramos sobre displayedEmployees */}
-              {displayedEmployees.map((employee: any, index: number) => (
-                <div key={employee.id} className="flex-1 relative border-r border-transparent last:border-r-0">
-
-                  {calculateEventPositions(logic.events)
-                    .filter((event: any) => event.employeeId === employee.id)
-                    .map((event: any) => {
-                      const pos = getPositionStyles(formatTime(event.start), getDurationInMinutes(event.start, event.end), startHour);
-
-                      const isLoading = logic.loadingEventId === event.id;
-                      return (
-                        <div
-                          key={event.id}
-                          className={`absolute p-2 rounded-md border-l-4 dark:border shadow-sm text-xs font-medium cursor-pointer hover:brightness-95 pointer-events-auto transition-all ${colors[index]} ${isLoading ? 'animate-pulse opacity-60 scale-95 duration-150' : ''}`}
-                          style={{
-                            top: pos.top,
-                            height: pos.height,
-                            width: event.width || "100%",  // 50% si hay empalme
-                            left: event.left || "0%",    // 0% o 50% según el empalme
-                            zIndex: 10         // Para que quede encima de las líneas
-                          }}
-                          onClick={() => logic.handleEventClick(event)}
-                        >
-                          <div className="font-bold">
-                            {userInfo?.canViewClientData !== false ? event.title : "Cita"}
-                          </div>
-                          <div className="opacity-80">{formatTime(event.start)} - {getDurationInMinutes(event.start, event.end)}m</div>
-                        </div>
-                      );
-                    })}
-                </div>
-              ))}
             </div>
-          </div>
+          )}
         </div>
       </div>
       {/* MODAL DE AGENDA */}
@@ -433,7 +510,7 @@ export default function CalendarGrid() {
         appointments={logic.appointments}
         total={logic.total}
         anticipado={logic.anticipadoDeLaCita}
-        paymentStatus={logic.selectedEvent?.extendedProps?.paymentStatus || "UNPAID"}
+        paymentStatus={logic.selectedEvent?.paymentStatus || "UNPAID"}
 
         // State Passing
         date={logic.date} setDate={logic.setDate}

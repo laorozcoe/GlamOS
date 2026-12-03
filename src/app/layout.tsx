@@ -1,23 +1,44 @@
 import type { ReactNode } from 'react';
+import type { Metadata, Viewport } from 'next';
 import { Outfit } from 'next/font/google';
 import './globals.css';
 import "flatpickr/dist/flatpickr.css";
 import { SidebarProvider } from '@/context/SidebarContext';
 import { ThemeProvider } from '@/context/ThemeContext';
+import { PrinterProvider } from '@/context/PrinterContext';
 import { getBusiness } from "@/lib/getBusiness";
 import BusinessProvider from "@/context/BusinessProvider";
 import { toPublicBusiness } from "@/lib/publicBusiness";
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
-export const viewport = {
+export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
+  viewportFit: 'cover',
 };
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const business = await getBusiness();
+  const slug = business?.slug || "demo-glamos";
+  return {
+    title: business?.name || "GlamOS",
+    icons: {
+      apple: [{ url: `/${slug}/apple-touch-icon.png`, sizes: "180x180" }],
+      icon: [
+        { url: `/${slug}/favicon-32x32.png`, sizes: "32x32", type: "image/png" },
+        { url: `/${slug}/favicon-16x16.png`, sizes: "16x16", type: "image/png" },
+      ],
+    },
+    appleWebApp: {
+      capable: true,
+      statusBarStyle: "black-translucent",
+      title: business?.name || "GlamOS",
+    },
+  };
+}
 
 const outfit = Outfit({
   subsets: ["latin"],
@@ -53,22 +74,24 @@ export default async function RootLayout({
 
   return (
     <html lang="es" style={themeVars as React.CSSProperties}>
-      <link rel="apple-touch-icon" sizes="180x180" href={`/${business?.slug}/apple-touch-icon.png`} />
-      <link rel="icon" type="image/png" sizes="32x32" href={`/${business?.slug}/favicon-32x32.png`} />
-      <link rel="icon" type="image/png" sizes="16x16" href={`/${business?.slug}/favicon-16x16.png`} />
-      <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"></meta>
-      <meta name="apple-mobile-web-app-capable" content="yes" />
-      <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-      <BusinessProvider business={publicBusiness}>
-        <body className={`${outfit.className} dark:bg-gray-900 overscroll-none`}>
-          <ToastContainer style={{ zIndex: 999999 }} />
+      <body className={`${outfit.className} dark:bg-gray-900 overscroll-none`}>
+        <BusinessProvider business={publicBusiness}>
+          <ToastContainer
+            position="top-center"
+            autoClose={3000}
+            limit={3}
+            newestOnTop
+            style={{ zIndex: 999999 }}
+          />
           <ThemeProvider>
-            <SidebarProvider>
-              {children}
-            </SidebarProvider>
+            <PrinterProvider>
+              <SidebarProvider>
+                {children}
+              </SidebarProvider>
+            </PrinterProvider>
           </ThemeProvider>
-        </body>
-      </BusinessProvider>
+        </BusinessProvider>
+      </body>
     </html>
   );
 }

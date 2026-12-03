@@ -23,7 +23,7 @@ export async function getProducts() {
 }
 
 export async function createProductCategory(name: string) {
-  const business = await requireBusiness(["ADMIN", "RECEPTION"]);
+  const business = await requireBusiness(["ADMIN"]);
   if (!business) throw new Error("Business not found");
 
   const lastCategory = await prisma.productCategory.findFirst({
@@ -46,10 +46,10 @@ export async function createProductCategory(name: string) {
 }
 
 export async function deleteProductCategory(id: string) {
-  const business = await requireBusiness(["ADMIN", "RECEPTION"]);
+  const business = await requireBusiness(["ADMIN"]);
   if (!business) throw new Error("Business not found");
 
-  await prisma.productCategory.update({
+  await prisma.productCategory.updateMany({
     where: { id, businessId: business.id },
     data: { active: false }
   });
@@ -59,8 +59,14 @@ export async function deleteProductCategory(id: string) {
 }
 
 export async function createProduct(data: { name: string; categoryId: string; description?: string; price: number; variablePrice?: boolean; stock?: number; barcode?: string }) {
-  const business = await requireBusiness(["ADMIN", "RECEPTION"]);
+  const business = await requireBusiness(["ADMIN"]);
   if (!business) throw new Error("Business not found");
+
+  const cat = await prisma.productCategory.findFirst({
+    where: { id: data.categoryId, businessId: business.id },
+    select: { id: true },
+  });
+  if (!cat) throw new Error("La categoría no pertenece a este salón.");
 
   const product = await prisma.product.create({
     data: {
@@ -80,8 +86,14 @@ export async function createProduct(data: { name: string; categoryId: string; de
 }
 
 export async function updateProduct(id: string, data: { name: string; categoryId: string; description?: string; price: number; variablePrice?: boolean; stock?: number; barcode?: string }) {
-  const business = await requireBusiness(["ADMIN", "RECEPTION"]);
+  const business = await requireBusiness(["ADMIN"]);
   if (!business) throw new Error("Business not found");
+
+  const cat = await prisma.productCategory.findFirst({
+    where: { id: data.categoryId, businessId: business.id },
+    select: { id: true },
+  });
+  if (!cat) throw new Error("La categoría no pertenece a este salón.");
 
   const product = await prisma.product.update({
     where: { id, businessId: business.id },
@@ -101,10 +113,10 @@ export async function updateProduct(id: string, data: { name: string; categoryId
 }
 
 export async function deleteProduct(id: string) {
-  const business = await requireBusiness(["ADMIN", "RECEPTION"]);
+  const business = await requireBusiness(["ADMIN"]);
   if (!business) throw new Error("Business not found");
 
-  await prisma.product.update({
+  await prisma.product.updateMany({
     where: { id, businessId: business.id },
     data: { active: false }
   });

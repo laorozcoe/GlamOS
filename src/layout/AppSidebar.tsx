@@ -18,7 +18,7 @@ import {
   UserCircleIcon,
 } from "../icons/index";
 import { useBusiness } from "@/context/BusinessContext";
-import { Sparkles, BadgeDollarSign, ShieldCheck, Settings, Tag, Scissors, ShoppingBag, Users, Wallet, Coins } from 'lucide-react';
+import { Sparkles, BadgeDollarSign, ShieldCheck, Settings, Tag, Scissors, ShoppingBag, Users, Wallet, Coins, Home, Calculator, Bell, X } from 'lucide-react';
 import { useSession } from "@/lib/auth-client";
 
 type NavItem = {
@@ -32,15 +32,32 @@ type NavItem = {
 
 const navItems: NavItem[] = [
   {
+    icon: <Home size={20} />,
+    name: "Inicio",
+    path: "/",
+    receptionOrAdminOnly: true,
+  },
+  {
     icon: <CalenderIcon />,
     name: "Agenda",
     path: "/calendar",
   },
   {
+    icon: <Calculator size={20} />,
+    name: "Corte de Caja",
+    path: "/cashClose",
+    receptionOrAdminOnly: true,
+  },
+  {
+    icon: <Bell size={20} />,
+    name: "Avisos",
+    path: "/avisos",
+  },
+  {
     icon: <BadgeDollarSign />,
     name: "Historial Ventas",
     path: "/sales",
-    adminOnly: true, // Asumimos Admin Only por confidencialidad financiera a menos que queramos que recepcionista vea.
+    adminOnly: true,
   },
   {
     icon: <PieChartIcon />,
@@ -304,11 +321,12 @@ const AppSidebar: React.FC = () => {
   // Coincide tambien con las rutas hijas: /payroll/asistencia y /payroll/bonos
   // son pestanas de Nomina, y con igualdad exacta el menu se cerraba y no
   // marcaba nada al entrar en ellas.
-  const isActive = (path: string) => pathname === path || pathname.startsWith(`${path}/`);
+  const isActive = (path: string) =>
+    path === "/" ? pathname === "/" : pathname === path || pathname.startsWith(`${path}/`);
 
   const getMatchedSubmenu = (): { type: "main" | "others"; index: number } | null => {
     for (const menuType of ["main", "others"] as const) {
-      const items = menuType === "main" ? navItems : othersItems;
+      const items = menuType === "main" ? filteredNavItems : othersItems;
       for (let i = 0; i < items.length; i++) {
         if (items[i].subItems?.some((sub) => pathname === sub.path || pathname.startsWith(`${sub.path}/`))) {
           return { type: menuType, index: i };
@@ -356,7 +374,7 @@ const AppSidebar: React.FC = () => {
 
   return (
     <aside
-      className={`fixed mt-16 flex flex-col lg:mt-0 top-0 px-5 left-0 bg-white dark:bg-gray-900 dark:border-gray-800 text-gray-900 h-screen transition-all duration-300 ease-in-out z-50 border-r border-gray-200 
+      className={`fixed top-0 left-0 flex flex-col px-5 bg-white dark:bg-gray-900 dark:border-gray-800 text-gray-900 h-dvh pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-transform duration-300 ease-in-out z-[9995] lg:z-30 border-r border-gray-200 shadow-2xl lg:shadow-none
         ${isExpanded || isMobileOpen
           ? "w-[290px]"
           : isHovered
@@ -369,25 +387,29 @@ const AppSidebar: React.FC = () => {
       onMouseLeave={() => setIsHovered(false)}
     >
       <div
-        className={`py-3 shrink-0 ${!isExpanded && !isHovered ? "lg:justify-center" : "justify-center"
+        className={`py-3 shrink-0 flex items-center gap-2 ${!isExpanded && !isHovered && !isMobileOpen ? "lg:justify-center" : "justify-between"
           }`}
       >
-        <Link href="/" className="flex  w-full">
+        <Link
+          href="/"
+          onClick={() => { if (isMobileOpen) toggleMobileSidebar(); }}
+          className="flex flex-1 min-w-0 justify-center lg:justify-center"
+        >
           {isExpanded || isHovered || isMobileOpen ? (
-            <div className="flex w-full justify-center">
+            <div className="flex w-full justify-start lg:justify-center">
               <Image
-                className="dark:hidden"
+                className="dark:hidden object-contain"
                 src={`/${business?.slug}/logo.png`}
                 alt="Logo"
                 width={120}
-                height={20}
+                height={36}
               />
               <Image
-                className="hidden dark:block"
+                className="hidden dark:block object-contain"
                 src={`/${business?.slug}/logo.png`}
                 alt="Logo"
                 width={120}
-                height={40}
+                height={36}
               />
             </div>
           ) : (
@@ -399,12 +421,21 @@ const AppSidebar: React.FC = () => {
                 height={32}
               />
             </div>
-
           )}
         </Link>
+        {isMobileOpen && (
+          <button
+            type="button"
+            onClick={toggleMobileSidebar}
+            aria-label="Cerrar menú"
+            className="lg:hidden w-10 h-10 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 flex items-center justify-center shrink-0"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        )}
       </div>
       <div
-        className="flex flex-col flex-1 min-h-0 overflow-y-auto overscroll-contain duration-300 ease-linear no-scrollbar"
+        className="flex flex-col flex-1 min-h-0 overflow-y-auto overscroll-contain duration-300 ease-linear no-scrollbar pb-6"
         style={{ touchAction: "pan-y" }}
       >
         <nav className="mb-6">

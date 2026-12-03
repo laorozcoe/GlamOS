@@ -51,8 +51,8 @@ export async function getCardNetSummary(beginISO: string, endISO: string) {
 
 // Genera el reporte (asíncrono: tarda unos minutos en estar disponible).
 export async function requestSettlementReport(beginISO: string, endISO: string) {
-  if (SIMULATE) return { ok: true, simulated: true };
   const { token } = await getMpToken();
+  if (SIMULATE) return { ok: true, simulated: true };
   if (!token) return { error: "No hay Access Token de MercadoPago configurado." };
 
   const res = await fetch("https://api.mercadopago.com/v1/account/release_report", {
@@ -69,10 +69,10 @@ export async function requestSettlementReport(beginISO: string, endISO: string) 
 
 // Lista los reportes generados (para saber cuándo está listo y su file_name).
 export async function listSettlementReports() {
+  const { token } = await getMpToken();
   if (SIMULATE) {
     return { reports: [{ file_name: "SIM-reporte.csv", begin_date: "", end_date: "", date_created: "", status: "enabled" }] };
   }
-  const { token } = await getMpToken();
   if (!token) return { error: "No hay Access Token de MercadoPago configurado." };
 
   const res = await fetch("https://api.mercadopago.com/v1/account/release_report/list", {
@@ -94,10 +94,10 @@ export async function listSettlementReports() {
 // Descarga el CSV oficial y devuelve su contenido (para que el navegador lo guarde).
 // Además calcula totales seguros: Σ comisiones y Σ impuestos/retenciones.
 export async function getSettlementCsv(fileName: string) {
+  const { token } = await getMpToken();
   if (SIMULATE) {
     return { csv: "DATE;DESCRIPTION;MP_FEE_AMOUNT;TAXES_AMOUNT\n(sim)\n", totals: { fees: 0, taxes: 0, rows: 0 } };
   }
-  const { token } = await getMpToken();
   if (!token) return { error: "No hay Access Token de MercadoPago configurado." };
 
   const res = await fetch(

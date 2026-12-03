@@ -24,7 +24,7 @@ async function getMpToken() {
 
 // Lista las terminales registradas en la cuenta de MercadoPago del negocio.
 export async function listMpDevices(customToken?: string): Promise<{ devices?: any[]; error?: string }> {
-  await requireSession(["ADMIN", "RECEPTION"]);
+  await requireSession(["ADMIN"]);
 
   if (SIMULATE) return { devices: SIM_DEVICES };
 
@@ -34,10 +34,11 @@ export async function listMpDevices(customToken?: string): Promise<{ devices?: a
   const res = await fetch("https://api.mercadopago.com/point/integration-api/devices", {
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store",
+    signal: AbortSignal.timeout(10000),
   });
-  const data = await res.json();
+  const data = await res.json().catch(() => null);
   if (!res.ok) return { error: data?.message || "Error al listar terminales" };
-  return { devices: data.devices ?? [] };
+  return { devices: data?.devices ?? [] };
 }
 
 // Cambia el modo de operación de una terminal (PDV = integrada | STANDALONE = independiente).
@@ -47,22 +48,35 @@ export async function changeMpDeviceMode(
   operating_mode: "PDV" | "STANDALONE",
   customToken?: string
 ): Promise<{ operating_mode?: string; error?: string; isManualRequired?: boolean }> {
-  await requireSession();
+  const { business, role } = await requireSession(["ADMIN", "RECEPTION"]);
 
   if (SIMULATE) return { operating_mode };
 
-  const token = customToken || (await getMpToken());
+  const cleanDeviceId = deviceId.trim();
+  const terminal = await prisma.paymentTerminal.findFirst({
+    where: { businessId: business.id, posId: cleanDeviceId, active: true },
+    select: { mpAccessToken: true },
+  });
+
+  // Solo ADMIN puede pasar un customToken (ej. en /settings antes de guardar);
+  // en cobros diarios el token se resuelve siempre desde la BD por negocio/terminal.
+  const token =
+    terminal?.mpAccessToken ||
+    (role === "ADMIN" ? customToken : undefined) ||
+    (await getMpToken());
+
   if (!token) return { error: "No hay Access Token de MercadoPago configurado." };
 
   const res = await fetch(
-    `https://api.mercadopago.com/point/integration-api/devices/${deviceId}`,
+    `https://api.mercadopago.com/point/integration-api/devices/${encodeURIComponent(cleanDeviceId)}`,
     {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify({ operating_mode }),
+      signal: AbortSignal.timeout(10000),
     }
   );
-  const data = await res.json();
+  const data = await res.json().catch(() => null);
   if (!res.ok) {
     if (data?.message === "Device is not allowed to perform this action" || data?.error === "113") {
         return { 
@@ -72,45 +86,60 @@ export async function changeMpDeviceMode(
     }
     return { error: data?.message || "Error al cambiar el modo" };
   }
-  return { operating_mode: data.operating_mode ?? operating_mode };
+  return { operating_mode: data?.operating_mode ?? operating_mode };
 }
 
-// Verifica el estado real de múltiples terminales
-export async function checkTerminalsStatus(terminals: any[]): Promise<Record<string, string>> {
+// Verifica el estado real de múltiples terminales (resuelve tokens solo en servidor)
+export async function checkTerminalsStatus(terminals?: any[]): Promise<Record<string, string>> {
   noStore();
+  const businessCtx = await requireBusiness(["ADMIN", "RECEPTION"]);
+
+  const dbTerminals = await prisma.paymentTerminal.findMany({
+    where: { businessId: businessCtx.id, active: true },
+    select: { posId: true, mpAccessToken: true },
+  });
+
   if (SIMULATE) {
     const map: Record<string, string> = {};
-    terminals.forEach(t => map[t.posId] = "PDV");
+    (terminals?.length ? terminals : dbTerminals).forEach((t: any) => {
+      if (t?.posId) map[String(t.posId).trim()] = "PDV";
+    });
     return map;
   }
 
   // Agrupar por access token para minimizar peticiones
   const tokensToPosIds = new Map<string, string[]>();
   const defaultToken = await getMpToken();
-  
-  terminals.forEach(t => {
+
+  dbTerminals.forEach((t) => {
     const tk = t.mpAccessToken || defaultToken;
     if (tk) {
       if (!tokensToPosIds.has(tk)) tokensToPosIds.set(tk, []);
-      tokensToPosIds.get(tk)!.push(t.posId);
+      tokensToPosIds.get(tk)!.push(t.posId.trim());
     }
   });
 
   const resultMap: Record<string, string> = {};
 
   const promises = Array.from(tokensToPosIds.entries()).map(async ([token, posIds]) => {
-    const res = await fetch("https://api.mercadopago.com/point/integration-api/devices", {
-      headers: { Authorization: `Bearer ${token}` },
-      cache: "no-store",
-    });
-    if (res.ok) {
-      const data = await res.json();
-      const devices = data.devices || [];
-      devices.forEach((d: any) => {
-        if (posIds.includes(d.id) || posIds.map(p=>p.trim()).includes(d.id.trim())) {
-          resultMap[d.id] = d.operating_mode;
-        }
+    try {
+      const res = await fetch("https://api.mercadopago.com/point/integration-api/devices", {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+        signal: AbortSignal.timeout(10000),
       });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        const devices = data?.devices || [];
+        devices.forEach((d: any) => {
+          const cleanId = String(d?.id || "").trim();
+          if (cleanId && posIds.includes(cleanId)) {
+            resultMap[cleanId] = d.operating_mode;
+          }
+        });
+      }
+    } catch {
+      // Silencioso: si MP no responde al chequeo no bloqueamos el modal
     }
   });
 
@@ -119,7 +148,7 @@ export async function checkTerminalsStatus(terminals: any[]): Promise<Record<str
 }
 
 export async function getBusinessSettings() {
-  const businessCtx = await requireBusiness();
+  const businessCtx = await requireBusiness(["ADMIN"]);
   if (!businessCtx) throw new Error("No business found");
 
   const business = await prisma.business.findUnique({
@@ -141,7 +170,7 @@ export async function getBusinessSettings() {
 }
 
 export async function updateThemeColors(themeColors: Record<string, string>) {
-  const businessCtx = await requireBusiness(["ADMIN", "RECEPTION"]);
+  const businessCtx = await requireBusiness(["ADMIN"]);
   if (!businessCtx) throw new Error("No business found");
 
   await prisma.$executeRawUnsafe(
@@ -154,7 +183,7 @@ export async function updateThemeColors(themeColors: Record<string, string>) {
 }
 
 export async function updateBusinessSettings(data: any) {
-  const businessCtx = await requireBusiness(["ADMIN", "RECEPTION"]);
+  const businessCtx = await requireBusiness(["ADMIN"]);
   if (!businessCtx) throw new Error("No business found");
 
   const { name, phone, email, address, mpAccessToken, mpStoreId, mpWebhookSecret, mpAccounts, openHour, closeHour, weekStartDay, lateToleranceMinutes, askDepositOnBooking } = data;
@@ -177,7 +206,20 @@ export async function updateBusinessSettings(data: any) {
       // quien llega temprano, y dos horas ya no es tolerancia.
       lateToleranceMinutes: Math.min(120, Math.max(0, Number(lateToleranceMinutes) || 0)),
       askDepositOnBooking: !!askDepositOnBooking,
-    }
+    },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      phone: true,
+      email: true,
+      address: true,
+      openHour: true,
+      closeHour: true,
+      weekStartDay: true,
+      lateToleranceMinutes: true,
+      askDepositOnBooking: true,
+    },
   });
 
   revalidatePath("/settings");
@@ -186,17 +228,26 @@ export async function updateBusinessSettings(data: any) {
 
 export async function getActiveTerminals() {
   noStore();
-  const businessCtx = await requireBusiness();
+  const businessCtx = await requireBusiness(["ADMIN", "RECEPTION"]);
   if (!businessCtx) throw new Error("No business found");
 
+  // Nunca exponer mpAccessToken al cliente: el servidor lo resuelve por terminalId/posId.
   return prisma.paymentTerminal.findMany({
     where: { businessId: businessCtx.id, active: true },
+    select: {
+      id: true,
+      businessId: true,
+      name: true,
+      posId: true,
+      isDefault: true,
+      active: true,
+    },
     orderBy: { createdAt: 'asc' },
   });
 }
 
 export async function savePaymentTerminals(terminals: any[]) {
-  const businessCtx = await requireBusiness(["ADMIN", "RECEPTION"]);
+  const businessCtx = await requireBusiness(["ADMIN"]);
   if (!businessCtx) throw new Error("No business found");
 
   // Soft delete all active terminals not in the payload
@@ -210,26 +261,30 @@ export async function savePaymentTerminals(terminals: any[]) {
     data: { active: false }
   });
 
-  // Upsert the remaining
+  // Upsert the remaining (siempre acotado por businessId para impedir IDOR entre salones)
   for (const t of terminals) {
+    const cleanPosId = String(t.posId || "").trim();
     if (t.id) {
-       await prisma.paymentTerminal.update({
-         where: { id: t.id },
+       const { count } = await prisma.paymentTerminal.updateMany({
+         where: { id: t.id, businessId: businessCtx.id },
          data: {
            name: t.name,
-           posId: t.posId,
+           posId: cleanPosId,
            mpAccessToken: t.mpAccessToken || null,
-           isDefault: t.isDefault
+           isDefault: !!t.isDefault
          }
        });
+       if (count === 0) {
+         throw new Error("Terminal no pertenece a este negocio.");
+       }
     } else {
        await prisma.paymentTerminal.create({
          data: {
            businessId: businessCtx.id,
            name: t.name,
-           posId: t.posId,
+           posId: cleanPosId,
            mpAccessToken: t.mpAccessToken || null,
-           isDefault: t.isDefault
+           isDefault: !!t.isDefault
          }
        });
     }

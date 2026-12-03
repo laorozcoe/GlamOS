@@ -39,6 +39,8 @@ interface ModalProps {
   title?: React.ReactNode;
   /** Linea de apoyo bajo el titulo. Solo se usa si hay `title`. */
   description?: React.ReactNode;
+  /** Impide cerrar el modal por backdrop, Escape o boton X (ej. cobro activo en terminal). */
+  preventClose?: boolean;
 }
 
 const SIZES: Record<ModalSize, string> = {
@@ -76,6 +78,7 @@ export const Modal: React.FC<ModalProps> = ({
   mobileVariant = "centered",
   title,
   description,
+  preventClose = false,
 }) => {
   const esPantallaCompleta = mobileVariant === "fullscreen";
   // Muchas pantallas ya resolvian el ancho a mano con un `max-w-*` sin prefijo
@@ -88,7 +91,7 @@ export const Modal: React.FC<ModalProps> = ({
 
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !preventClose) {
         onClose();
       }
     };
@@ -100,7 +103,7 @@ export const Modal: React.FC<ModalProps> = ({
     return () => {
       document.removeEventListener("keydown", handleEscape);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, preventClose]);
 
   useEffect(() => {
     if (isOpen) {
@@ -125,14 +128,14 @@ export const Modal: React.FC<ModalProps> = ({
   const panelClasses = isFullscreen
     ? "w-full h-full"
     : twMerge(
-        "relative flex w-full flex-col bg-white dark:bg-gray-900",
+        "relative flex w-full flex-col bg-gray-100 dark:bg-gray-950 border border-gray-200/80 dark:border-gray-800",
         // Se mide en `svh` y no en `dvh` ni `vh`: `svh` es el alto del viewport
         // CON la barra del navegador visible, o sea el más pequeño. Con `dvh`
         // el panel se redimensiona al aparecer y desaparecer esa barra, y con
         // `vh` el último botón queda debajo del borde.
         esPantallaCompleta
-          ? "h-svh max-h-svh rounded-none sm:h-auto sm:max-h-[92svh] sm:rounded-3xl"
-          : "max-h-[92svh] rounded-3xl",
+          ? "h-svh max-h-svh rounded-none border-0 sm:border sm:h-auto sm:max-h-[92svh] sm:rounded-3xl"
+          : "max-h-[92svh] rounded-3xl shadow-2xl",
         "sm:w-11/12",
         traeAnchoPropio ? "" : SIZES[size]
       );
@@ -153,8 +156,8 @@ export const Modal: React.FC<ModalProps> = ({
     >
       {!isFullscreen && (
         <div
-          className="fixed inset-0 h-full w-full bg-gray-400/50 backdrop-blur-[32px]"
-          onClick={onClose}
+          className="fixed inset-0 h-full w-full bg-gray-900/60 backdrop-blur-xs"
+          onClick={() => { if (!preventClose) onClose(); }}
         ></div>
       )}
       <div
@@ -164,7 +167,7 @@ export const Modal: React.FC<ModalProps> = ({
         role="dialog"
         aria-modal="true"
       >
-        {showCloseButton && (
+        {showCloseButton && !preventClose && (
           <button
             onClick={onClose}
             aria-label="Cerrar"
@@ -182,7 +185,7 @@ export const Modal: React.FC<ModalProps> = ({
           // pr-14 reserva el ancho del boton de cerrar: es la unica linea que
           // necesita saber que ese boton existe, y vive aqui, no en cada
           // pantalla.
-          <div className="flex-none border-b border-gray-200 px-5 pb-4 pr-14 pt-5 dark:border-gray-800 sm:px-6 sm:pr-16 sm:pt-6">
+          <div className="flex-none bg-white dark:bg-gray-900 border-b border-gray-200 px-5 pb-4 pr-14 pt-5 shadow-[0_2px_8px_rgba(15,23,42,0.06)] z-10 dark:border-gray-800 sm:px-6 sm:pr-16 sm:pt-6">
             <h3 className="text-lg font-semibold text-gray-900 dark:text-white sm:text-xl">{title}</h3>
             {description && (
               <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">{description}</p>

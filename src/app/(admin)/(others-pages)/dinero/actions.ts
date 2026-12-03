@@ -103,14 +103,32 @@ export async function getExpenses(desde: string, hasta: string) {
       active: true,
       date: { gte: deTexto(desde), lte: deTexto(hasta) },
     },
-    include: { category: true, createdBy: { include: { user: true } } },
+    include: {
+      category: true,
+      createdBy: {
+        select: {
+          id: true,
+          user: { select: { id: true, name: true, lastName: true } },
+        },
+      },
+    },
     orderBy: [{ date: "desc" }, { createdAt: "desc" }],
   });
+}
+
+async function assertExpenseCategoryBelongs(businessId: string, categoryId?: string | null) {
+  if (!categoryId) return;
+  const cat = await prisma.expenseCategory.findFirst({
+    where: { id: categoryId, businessId },
+    select: { id: true },
+  });
+  if (!cat) throw new Error("La categoría de gasto no pertenece a este salón.");
 }
 
 export async function createExpense(datos: DatosGasto) {
   const ctx = await requireSession(["ADMIN", "RECEPTION"]);
   const limpio = limpiar(datos);
+  await assertExpenseCategoryBelongs(ctx.business.id, limpio.categoryId);
 
   const creado = await prisma.expense.create({
     data: { ...limpio, businessId: ctx.business.id, createdById: ctx.employeeId },
@@ -123,6 +141,7 @@ export async function createExpense(datos: DatosGasto) {
 export async function updateExpense(id: string, datos: DatosGasto) {
   const business = await requireBusiness(["ADMIN"]);
   const limpio = limpiar(datos);
+  await assertExpenseCategoryBelongs(business.id, limpio.categoryId);
 
   // El where lleva businessId ademas del id: una Server Action es un endpoint
   // publico y sin eso bastaria con mandar el id de un gasto de otro salon.

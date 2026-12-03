@@ -335,7 +335,7 @@ export default function ProductsAdmin() {
                             <Label>Categoría</Label>
                             <Select
                                 value={editingProduct?.categoryId || ''}
-                                onChange={(e: any) => setEditingProduct({ ...editingProduct, categoryId: e.target.value })}
+                                onChange={(val) => setEditingProduct({ ...editingProduct, categoryId: val })}
                                 options={productCategories}
                             />
                         </div>

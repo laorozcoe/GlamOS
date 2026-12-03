@@ -350,13 +350,8 @@
 
 
 @layer utilities {
-  /* For Remove Date Icon */
-  input[type="date"]::-webkit-inner-spin-button,
-  input[type="time"]::-webkit-inner-spin-button,
-  input[type="date"]::-webkit-calendar-picker-indicator,
-  input[type="time"]::-webkit-calendar-picker-indicator {
-    display: none;
-    -webkit-appearance: none;
+  .safe-area-pb {
+    padding-bottom: env(safe-area-inset-bottom);
   }
 }
 
@@ -828,4 +823,10 @@ span.flatpickr-weekday,
 
 html, body {
   overscroll-behavior-y: none; 
+}
+
+/* Evita que react-simple-pull-to-refresh corte sticky headers o contenido en reposo */
+.ptr-safe:not(.ptr--dragging):not(.ptr--pull-down-treshold-breached),
+.ptr-safe:not(.ptr--dragging):not(.ptr--pull-down-treshold-breached) > .ptr__children {
+  overflow: visible !important;
 }

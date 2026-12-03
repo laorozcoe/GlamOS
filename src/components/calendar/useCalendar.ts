@@ -6,8 +6,8 @@ import { usePrinter } from "@/hooks/usePrinter";
 import { useSession } from "@/lib/auth-client";
 import {
     getEmployeesPrisma, getServicesPrisma, getServicesCategoriesPrisma,
-    getAppointmentsPrisma, createAppointment, updateAppointment,
-    createClientPrisma, getClientPrisma, getClientsPrisma, createPaymentPrisma,
+    createAppointment, updateAppointment,
+    createClientPrisma, getClientPrisma, getClientsPrisma,
     createSalePrisma, deleteAppointmentPrisma, getSaleByAppointmentPrisma,
     getAppointmentsByDatePrisma
 } from "@/lib/prisma";
@@ -71,6 +71,8 @@ export const useCalendarLogic = () => {
     const [multiAppointments, setMultiAppointments] = useState<any[]>([]);
     const [multiTotalSum, setMultiTotalSum] = useState<number>(0);
     const [loadingEventId, setLoadingEventId] = useState<string | null>(null);
+    const [loadingCatalogs, setLoadingCatalogs] = useState<boolean>(true);
+    const [loadingEvents, setLoadingEvents] = useState<boolean>(false);
 
     const handleProceedToMultiPayment = (selectedAppointments: any[], totalSum: number) => {
         setMultiAppointments(selectedAppointments);
@@ -102,45 +104,87 @@ export const useCalendarLogic = () => {
         servicesRef.current = services;
     }, [services]);
 
-    const loadCatalogs = async () => {
+    const loadStaticCatalogs = async () => {
         if (!business?.id) return;
+        setLoadingCatalogs(true);
         try {
-            const [emp, srv, cats, evts, cust] = await Promise.all([
+            const [emp, srv, cats, cust] = await Promise.all([
                 getEmployeesPrisma(business.id),
                 getServicesPrisma(business.id),
                 getServicesCategoriesPrisma(business.id),
-                getAppointmentsByDatePrisma(business.id, currentDate),
                 getClientsPrisma(business.id)
             ]);
             setEmployees(emp);
             setServices(srv);
             setServicesCategories(cats);
-            setEvents(evts);
             setCustomers(cust);
         } catch (error) {
             console.error("Error cargando catálogos:", error);
+        } finally {
+            setLoadingCatalogs(false);
         }
     };
 
     useEffect(() => {
+        loadStaticCatalogs();
+    }, [business?.id]);
 
-        loadCatalogs();
+    useEffect(() => {
+        if (!business?.id) return;
+        let cancelled = false;
+        setLoadingEvents(true);
+        getAppointmentsByDatePrisma(business.id, currentDate)
+            .then((evts) => {
+                if (!cancelled) setEvents(evts);
+            })
+            .catch((error) => {
+                console.error("Error cargando citas del día:", error);
+            })
+            .finally(() => {
+                if (!cancelled) setLoadingEvents(false);
+            });
+        return () => {
+            cancelled = true;
+        };
     }, [business?.id, currentDate]);
-
 
     // El "Oído" que escucha el Pull To Refresh
     useEffect(() => {
         const handleGlobalRefresh = () => {
-            console.log("¡Pull to refresh detectado en la vista!");
-            loadCatalogs(); // Volvemos a consultar la base de datos
+            loadStaticCatalogs();
+            if (business?.id) {
+                setLoadingEvents(true);
+                getAppointmentsByDatePrisma(business.id, currentDate)
+                    .then((evts) => setEvents(evts))
+                    .catch((error) => console.error("Error recargando citas:", error))
+                    .finally(() => setLoadingEvents(false));
+            }
         };
 
-        // Nos suscribimos al evento
         window.addEventListener('app:pullToRefresh', handleGlobalRefresh);
-
-        // Limpiamos el evento cuando desmontamos el componente
         return () => window.removeEventListener('app:pullToRefresh', handleGlobalRefresh);
-    }, [business?.id, currentDate]); // Pon aquí tus dependencias, como la fecha seleccionada
+    }, [business?.id, currentDate]);
+
+    // Permite abrir "Nueva Cita" desde la barra inferior móvil (+ -> Nueva Cita)
+    const handledNewQueryRef = useRef(false);
+    useEffect(() => {
+        const onQuickNew = () => {
+            handleNewEventButton();
+        };
+        window.addEventListener("app:newAppointment", onQuickNew);
+        return () => window.removeEventListener("app:newAppointment", onQuickNew);
+    }, [employees, session]);
+
+    useEffect(() => {
+        if (handledNewQueryRef.current || employees.length === 0) return;
+        if (typeof window === "undefined") return;
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("new") === "1") {
+            handledNewQueryRef.current = true;
+            handleNewEventButton();
+            window.history.replaceState({}, "", "/calendar");
+        }
+    }, [employees]);
 
     // --- CÁLCULOS ---
     const total = useMemo(() => {
@@ -585,6 +629,10 @@ export const useCalendarLogic = () => {
     const processMultiCheckout = async (paymentData: any) => {
         try {
             let remainingPayments = paymentData.payments.map((p: any) => ({ ...p }));
+            const cardTerminalPayment = (paymentData.payments as any[]).find(
+                (p: any) => p.method === 'CARD' && p.mpPaymentId
+            );
+            const totalCardAmount = cardTerminalPayment ? Number(cardTerminalPayment.amount || 0) : 0;
             let combinedItemsList: any[] = [];
             let combinedFolios: string[] = [];
 
@@ -594,28 +642,42 @@ export const useCalendarLogic = () => {
                     apptTotal = appt.services.reduce((sum: number, s: any) => sum + Number(s.price || 0), 0);
                 }
 
-                let allocatedPayments = [];
+                let allocatedPayments: any[] = [];
                 let coveredForThisAppt = 0;
+                let cardAllocatedForAppt = 0;
 
                 for (let i = 0; i < remainingPayments.length; i++) {
-                    let p = remainingPayments[i];
+                    const p = remainingPayments[i];
                     if (p.amount <= 0) continue;
 
-                    let needed = apptTotal - coveredForThisAppt;
+                    const needed = apptTotal - coveredForThisAppt;
                     if (needed <= 0) break;
 
-                    let take = Math.min(p.amount, needed);
-                    
+                    const take = Math.min(p.amount, needed);
+
                     allocatedPayments.push({
                         method: p.method,
                         amount: take,
-                        received: take, 
-                        change: 0 
+                        received: take,
+                        change: 0,
+                        terminalId: p.terminalId || null,
                     });
+
+                    if (p.method === 'CARD' && p.mpPaymentId) {
+                        cardAllocatedForAppt += take;
+                    }
 
                     p.amount -= take;
                     coveredForThisAppt += take;
                 }
+
+                // Prorrateo de comisión/neto de MP cuando varias citas comparten un solo cobro con terminal
+                const share =
+                    totalCardAmount > 0 && cardAllocatedForAppt > 0
+                        ? cardAllocatedForAppt / totalCardAmount
+                        : 0;
+                const round2 = (v: number | null | undefined) =>
+                    v != null ? Math.round(Number(v) * share * 100) / 100 : null;
 
                 const itemsList = (appt.services || []).map((s: any) => ({
                     serviceId: s.serviceId || null,
@@ -627,12 +689,17 @@ export const useCalendarLogic = () => {
 
                 const salePayload = {
                     businessId: business?.id,
-                    clientId: null,
+                    clientId: appt.clientId || null,
                     employeeId: appt.employeeId,
                     appointmentId: appt.id,
                     totals: { subtotal: apptTotal, discount: 0, total: apptTotal },
                     items: itemsList,
-                    payment: allocatedPayments
+                    payment: allocatedPayments,
+                    mpPaymentId: share > 0 ? cardTerminalPayment?.mpPaymentId ?? null : null,
+                    mpFee: share > 0 ? round2(cardTerminalPayment?.mpFee) : null,
+                    mpNetReceived: share > 0 ? round2(cardTerminalPayment?.mpNetReceived) : null,
+                    mpTaxes: share > 0 ? round2(cardTerminalPayment?.mpTaxes) : null,
+                    mpReleaseDate: share > 0 ? cardTerminalPayment?.mpReleaseDate ?? null : null,
                 };
 
                 const saleResult = await createSalePrisma(salePayload);
@@ -871,15 +938,17 @@ export const useCalendarLogic = () => {
         }
     };
 
-    const handleUpdateDate = async (days: number) => {
+    const handleUpdateDate = (days: number) => {
         // Usamos mediodía en Mexico City para evitar problemas de cambio de día en zonas horarias extremas
         const d = new Date(`${currentDate}T12:00:00-06:00`);
         d.setDate(d.getDate() + days);
         const newDateStr = d.toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
         setCurrentDate(newDateStr);
+    };
 
-        const rtnAppoin = await getAppointmentsByDatePrisma(business?.id, newDateStr);
-        setEvents(rtnAppoin);
+    const goToToday = () => {
+        const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+        setCurrentDate(todayStr);
     };
 
     const handleResolveGhost = async (requestId: string, approve: boolean) => {
@@ -936,8 +1005,12 @@ export const useCalendarLogic = () => {
                 items: ticketItems
             };
 
-            await printTicket(ticketData);
-            toast.success("Ticket enviado a impresora.");
+            const printed = await printTicket(ticketData);
+            if (printed) {
+                toast.success("Ticket enviado a impresora.");
+            } else {
+                toast.info("No hay impresora USB conectada.");
+            }
         } catch (error) {
             console.error("Error reimprimiendo ticket:", error);
             toast.error("No se pudo reimprimir el ticket.");
@@ -970,7 +1043,8 @@ export const useCalendarLogic = () => {
         selectedEmployee, setSelectedEmployee,
         appointments, addServiceToCart, removeServiceFromCart,
         customer, handleChangeCustomer,
-        total, activeTotal, anticipadoDeLaCita, activeCartItems, currentDate, setCurrentDate, handleUpdateDate,
+        total, activeTotal, anticipadoDeLaCita, activeCartItems, currentDate, setCurrentDate, handleUpdateDate, goToToday,
+        loadingCatalogs, loadingEvents,
         flashCategory,
         showPayModal, setShowPayModal,
         handleNewEventButton, handleDateClick, handleEventClick,

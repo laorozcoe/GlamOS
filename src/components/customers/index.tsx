@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Phone } from "lucide-react";
+import { Phone, Search, X } from "lucide-react";
+import { toast } from "react-toastify";
 
 import DataTable, { type Column } from "@/components/ui/table/DataTable";
 import Badge from "../ui/badge/Badge";
@@ -48,8 +49,12 @@ interface CustomerTableProps {
     employees: Employee[];
 }
 
-/** Número limpio para el enlace de WhatsApp: solo dígitos. */
-const waHref = (phone: string) => `https://wa.me/${phone.replace(/\D/g, "")}`;
+/** Número limpio para el enlace de WhatsApp: antepone prefijo MX (52) si son 10 dígitos. */
+const waHref = (phone: string) => {
+    const digits = phone.replace(/\D/g, "");
+    const normalized = digits.length === 10 ? `52${digits}` : digits;
+    return `https://wa.me/${normalized}`;
+};
 
 export default function CustomerTable({ customers, employees }: CustomerTableProps) {
     const router = useRouter();
@@ -72,13 +77,29 @@ export default function CustomerTable({ customers, employees }: CustomerTablePro
     const [customerToEdit, setCustomerToEdit] = useState<Client>(initialClient); // id vacío = Crear nuevo
     const [openDeleteCustomer, setOpenDeleteCustomer] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
+    const [searchQuery, setSearchQuery] = useState("");
+    const [saving, setSaving] = useState(false);
 
     const itemsPerPage = 7;
 
+    const filteredCustomers = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return customers;
+        const qDigits = q.replace(/\D/g, "");
+        return customers.filter((c) => {
+            const nameMatch = (c.name || "").toLowerCase().includes(q);
+            const emailMatch = (c.email || "").toLowerCase().includes(q);
+            const empMatch = (c.employee?.user?.name || "").toLowerCase().includes(q);
+            const phoneMatch = qDigits.length > 0 && (c.phone || "").replace(/\D/g, "").includes(qDigits);
+            return nameMatch || emailMatch || empMatch || phoneMatch;
+        });
+    }, [customers, searchQuery]);
+
     // Lógica de paginación
-    const totalPages = Math.ceil(customers.length / itemsPerPage);
-    const startIndex = (currentPage - 1) * itemsPerPage;
-    const currentData = customers.slice(startIndex, startIndex + itemsPerPage);
+    const totalPages = Math.max(1, Math.ceil(filteredCustomers.length / itemsPerPage));
+    const safePage = Math.min(currentPage, totalPages);
+    const startIndex = (safePage - 1) * itemsPerPage;
+    const currentData = filteredCustomers.slice(startIndex, startIndex + itemsPerPage);
 
     // Abrir modal para CREAR
     const handleNewClient = () => {
@@ -94,13 +115,24 @@ export default function CustomerTable({ customers, employees }: CustomerTablePro
 
     // Guardar (Recibe los datos del modal)
     const handleSaveCustomer = async (formData: any) => {
-        if (formData.id) {
-            updateClientPrisma(formData.id, business?.id, formData.name, formData.phone, formData.email, formData.notes, formData.employeeId);
-        } else {
-            createClientPrisma(business?.id, formData.name, formData.phone, formData.email, formData.notes, formData.employeeId);
+        if (saving) return;
+        setSaving(true);
+        try {
+            if (formData.id) {
+                await updateClientPrisma(formData.id, business?.id, formData.name, formData.phone, formData.email, formData.notes, formData.employeeId);
+                toast.success("Cliente actualizado");
+            } else {
+                await createClientPrisma(business?.id, formData.name, formData.phone, formData.email, formData.notes, formData.employeeId);
+                toast.success("Cliente creado");
+            }
+            setIsModalOpen(false);
+            handleRefresh();
+        } catch (err) {
+            console.error("Error guardando cliente:", err);
+            toast.error("No se pudo guardar el cliente.");
+        } finally {
+            setSaving(false);
         }
-        handleRefresh();
-        setIsModalOpen(false);
     };
 
     const handleDeleteCustomer = () => {
@@ -108,11 +140,17 @@ export default function CustomerTable({ customers, employees }: CustomerTablePro
     };
 
     const deleteCustomer = async () => {
-        await deleteClientPrisma(customerToEdit?.id, business?.id);
-        setCustomerToEdit(initialClient);
-        setIsModalOpen(false);
-        handleRefresh();
-        setOpenDeleteCustomer(false);
+        try {
+            await deleteClientPrisma(customerToEdit?.id, business?.id);
+            setCustomerToEdit(initialClient);
+            setIsModalOpen(false);
+            setOpenDeleteCustomer(false);
+            toast.success("Cliente eliminado");
+            handleRefresh();
+        } catch (err) {
+            console.error("Error eliminando cliente:", err);
+            toast.error("No se pudo eliminar el cliente.");
+        }
     };
 
     // Una sola definición de columnas: DataTable la usa para la tabla en
@@ -178,22 +216,53 @@ export default function CustomerTable({ customers, employees }: CustomerTablePro
 
     return (
         <>
-            <div className="mb-6 flex flex-wrap items-center justify-center gap-3 sm:justify-between">
-                <button
-                    onClick={handleNewClient}
-                    className="h-11 cursor-pointer rounded-lg bg-brand-500 px-4 text-sm font-medium text-white hover:bg-brand-600"
-                >
-                    Nuevo Cliente
-                </button>
-                <div className="flex flex-wrap items-center justify-center gap-2 py-3 sm:justify-between">
-                    <p className="text-sm text-gray-500 dark:text-gray-400">
-                        Mostrando {customers.length === 0 ? 0 : startIndex + 1} a {Math.min(startIndex + itemsPerPage, customers.length)} de {customers.length} clientes
+            <div className="mb-5 flex flex-col gap-3">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                    <div className="relative flex-1">
+                        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                        <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => {
+                                setSearchQuery(e.target.value);
+                                setCurrentPage(1);
+                            }}
+                            placeholder="Buscar cliente por nombre o teléfono..."
+                            className="h-11 w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 pl-10 pr-9 text-sm text-gray-800 dark:text-white focus:border-brand-500 focus:outline-hidden"
+                        />
+                        {searchQuery && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setSearchQuery("");
+                                    setCurrentPage(1);
+                                }}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-gray-400 hover:text-gray-600"
+                                aria-label="Limpiar búsqueda"
+                            >
+                                <X size={15} />
+                            </button>
+                        )}
+                    </div>
+                    <button
+                        onClick={handleNewClient}
+                        className="h-11 shrink-0 cursor-pointer rounded-xl bg-brand-500 px-5 text-sm font-semibold text-white hover:bg-brand-600 active:scale-95 transition-all"
+                    >
+                        + Nuevo Cliente
+                    </button>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">
+                        Mostrando {filteredCustomers.length === 0 ? 0 : startIndex + 1} a {Math.min(startIndex + itemsPerPage, filteredCustomers.length)} de {filteredCustomers.length} clientes
                     </p>
-                    <Pagination
-                        currentPage={currentPage}
-                        totalPages={totalPages}
-                        onPageChange={setCurrentPage}
-                    />
+                    {totalPages > 1 && (
+                        <Pagination
+                            currentPage={safePage}
+                            totalPages={totalPages}
+                            onPageChange={setCurrentPage}
+                        />
+                    )}
                 </div>
             </div>
 
@@ -202,7 +271,7 @@ export default function CustomerTable({ customers, employees }: CustomerTablePro
                 rows={currentData}
                 rowKey={(customer) => customer.id}
                 onRowClick={handleEditClient}
-                empty="Todavía no hay clientes registrados."
+                empty={searchQuery ? "No hay clientes que coincidan con tu búsqueda." : "Todavía no hay clientes registrados."}
                 cardFooter={(customer) =>
                     customer.phone ? (
                         <a
@@ -239,18 +308,31 @@ export default function CustomerTable({ customers, employees }: CustomerTablePro
                 size="md"
                 isOpen={openDeleteCustomer} onClose={() => setOpenDeleteCustomer(false)}
             >
-                <div className="flex flex-none items-center justify-between border-b border-gray-200 bg-white px-6 py-4 dark:border-gray-800 dark:bg-gray-900">
+                <div className="flex flex-none items-center justify-between border-b border-gray-200 bg-white px-6 py-4 pr-14 dark:border-gray-800 dark:bg-gray-900">
                     <div>
                         <h5 className="text-xl font-bold text-gray-800 dark:text-white">
-                            Eliminar
+                            Eliminar cliente
                         </h5>
-                        <p className="hidden text-sm text-gray-500 sm:block">¿Estás seguro de eliminar?</p>
+                        <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
+                            ¿Seguro que deseas eliminar a {customerToEdit?.name || "este cliente"}?
+                        </p>
                     </div>
                 </div>
 
-                <div className="safe-area-pb border-t border-gray-200 bg-white p-4 shadow-sm">
+                <div className="safe-area-pb border-t border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
                     <div className="flex gap-2">
-                        <button onClick={deleteCustomer} className="flex-1 rounded-xl bg-brand-500 py-3 text-sm font-bold text-white hover:bg-brand-700">
+                        <button
+                            type="button"
+                            onClick={() => setOpenDeleteCustomer(false)}
+                            className="flex-1 rounded-xl border border-gray-300 dark:border-gray-700 py-3 text-sm font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+                        >
+                            Cancelar
+                        </button>
+                        <button
+                            type="button"
+                            onClick={deleteCustomer}
+                            className="flex-1 rounded-xl bg-red-600 py-3 text-sm font-bold text-white hover:bg-red-700"
+                        >
                             Eliminar
                         </button>
                     </div>

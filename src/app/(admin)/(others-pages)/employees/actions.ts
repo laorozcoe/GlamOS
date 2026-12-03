@@ -35,6 +35,28 @@ function toUserShape(membership: any) {
   };
 }
 
+const SAFE_USER_SELECT = {
+  id: true,
+  name: true,
+  lastName: true,
+  username: true,
+  email: true,
+  phone: true,
+  active: true,
+  image: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+const ALLOWED_ROLES = new Set(["ADMIN", "RECEPTION", "EMPLOYEE"] as const);
+type ValidRole = "ADMIN" | "RECEPTION" | "EMPLOYEE";
+
+function sanitizeRole(role: unknown): ValidRole {
+  return typeof role === "string" && ALLOWED_ROLES.has(role as ValidRole)
+    ? (role as ValidRole)
+    : "RECEPTION";
+}
+
 export async function getEmployees() {
   const business = await requireBusiness(["ADMIN", "RECEPTION"]);
 
@@ -43,7 +65,7 @@ export async function getEmployees() {
       businessId: business.id,
       user: { active: true },
     },
-    include: { user: true },
+    include: { user: { select: SAFE_USER_SELECT } },
     orderBy: { createdAt: "desc" },
   });
 
@@ -51,7 +73,7 @@ export async function getEmployees() {
 }
 
 export async function createEmployee(data: any) {
-  const business = await requireBusiness(["ADMIN", "RECEPTION"]);
+  const business = await requireBusiness(["ADMIN"]);
 
   const {
     name, lastName, username, email, password, role, commission, baseSalary, phone, hasPayroll, bookable,
@@ -61,7 +83,7 @@ export async function createEmployee(data: any) {
   // ¿La persona ya existe en el sistema? Puede venir de otro salón: en ese
   // caso se reutiliza su identidad y solo se le agrega la membresía.
   let user = email
-    ? await prisma.user.findUnique({ where: { email } })
+    ? await prisma.user.findUnique({ where: { email }, select: SAFE_USER_SELECT })
     : null;
 
   if (!user) {
@@ -78,6 +100,7 @@ export async function createEmployee(data: any) {
         password: hashed,
         phone,
       },
+      select: SAFE_USER_SELECT,
     });
 
     // Better Auth necesita un Account para el inicio de sesión por credenciales
@@ -102,7 +125,7 @@ export async function createEmployee(data: any) {
     // estas columnas ya habia quedado basura como "0", que la pantalla de
     // asistencia mostraba como "0 a. m.".
     workSchedule: normalizarHorario(workSchedule),
-    role: role || "RECEPTION",
+    role: sanitizeRole(role),
     inPayroll: !!hasPayroll,
     bookable: !!bookable,
     active: true,
@@ -119,13 +142,16 @@ export async function createEmployee(data: any) {
 }
 
 export async function updateEmployee(userId: string, data: any) {
-  const business = await requireBusiness(["ADMIN", "RECEPTION"]);
+  const business = await requireBusiness(["ADMIN"]);
 
   // La membresía en ESTE salón es la autorización: sin ella no se puede tocar
   // a esa persona, aunque exista en el sistema.
   const membership = await prisma.employee.findUnique({
     where: { businessId_userId: { businessId: business.id, userId } },
-    select: { id: true },
+    select: {
+      id: true,
+      user: { select: { email: true } },
+    },
   });
   if (!membership) throw new Error("Esa persona no pertenece a este salón");
 
@@ -134,7 +160,28 @@ export async function updateEmployee(userId: string, data: any) {
     workSchedule,
   } = data;
 
-  if (password && password.trim() !== "") {
+  const wantsPasswordChange = Boolean(password && String(password).trim() !== "");
+  const normalizedEmail = typeof email === "string" ? email.trim() : membership.user.email;
+  const wantsEmailChange = normalizedEmail !== (membership.user.email ?? "");
+
+  // Blindaje cross-tenant: si esta persona también pertenece a OTRO salón,
+  // este salón NO puede cambiar su contraseña ni su correo global (evita
+  // secuestro de cuentas entre negocios).
+  const otherSalonMemberships = await prisma.employee.count({
+    where: {
+      userId,
+      businessId: { not: business.id },
+      active: true,
+    },
+  });
+
+  if (otherSalonMemberships > 0 && (wantsPasswordChange || wantsEmailChange)) {
+    throw new Error(
+      "Esta persona también pertenece a otro salón. Por seguridad no se puede cambiar su correo o contraseña global desde aquí."
+    );
+  }
+
+  if (wantsPasswordChange) {
     const hashed = await hashPassword(password);
 
     await prisma.user.update({ where: { id: userId }, data: { password: hashed } });
@@ -147,8 +194,19 @@ export async function updateEmployee(userId: string, data: any) {
   try {
     await prisma.user.update({
       where: { id: userId },
-      data: { name, lastName, email, phone },
+      data: {
+        name,
+        lastName,
+        ...(otherSalonMemberships === 0 ? { email: normalizedEmail || null } : {}),
+        phone,
+      },
     });
+    if (otherSalonMemberships === 0 && wantsEmailChange && normalizedEmail) {
+      await prisma.account.updateMany({
+        where: { userId, providerId: "credential" },
+        data: { accountId: normalizedEmail },
+      });
+    }
   } catch (e: any) {
     // El correo es único en todo el sistema: es la credencial de acceso.
     if (e?.code === "P2002") {
@@ -160,7 +218,7 @@ export async function updateEmployee(userId: string, data: any) {
   await prisma.employee.update({
     where: { id: membership.id },
     data: {
-      role: role || "RECEPTION",
+      role: sanitizeRole(role),
       phone,
       commission: Number(commission) || 0,
       baseSalary: Number(baseSalary) || 0,
@@ -176,7 +234,7 @@ export async function updateEmployee(userId: string, data: any) {
 }
 
 export async function deleteEmployee(userId: string) {
-  const business = await requireBusiness(["ADMIN", "RECEPTION"]);
+  const business = await requireBusiness(["ADMIN"]);
 
   // Se da de baja SOLO la membresía en este salón. La identidad global y las
   // membresías en otros salones no se tocan: dar de baja a alguien aquí no

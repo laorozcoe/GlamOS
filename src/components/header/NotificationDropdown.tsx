@@ -140,7 +140,7 @@ export default function NotificationDropdown() {
       <Dropdown
         isOpen={isOpen}
         onClose={cerrar}
-        className="absolute -right-[240px] mt-[17px] flex max-h-[480px] w-[350px] flex-col rounded-2xl border border-gray-200 bg-white p-3 shadow-theme-lg dark:border-gray-800 dark:bg-gray-dark sm:w-[361px] lg:right-0"
+        className="fixed left-3 right-3 top-16 mt-0 flex max-h-[70svh] w-auto flex-col rounded-2xl border border-gray-200 bg-white p-3 shadow-theme-lg dark:border-gray-800 dark:bg-gray-dark sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-3 sm:max-h-[480px] sm:w-[360px]"
       >
         <div className="flex items-center justify-between border-b border-gray-100 pb-3 dark:border-gray-700">
           <h5 className="text-lg font-semibold text-gray-800 dark:text-gray-200">Avisos</h5>
@@ -193,15 +193,13 @@ export default function NotificationDropdown() {
           })}
         </ul>
 
-        {avisos.length > 0 && (
-          <Link
-            href="/avisos"
-            onClick={cerrar}
-            className="mt-3 block rounded-lg border border-gray-300 bg-white px-4 py-2 text-center text-sm font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700"
-          >
-            Ver todos
-          </Link>
-        )}
+        <Link
+          href="/avisos"
+          onClick={cerrar}
+          className="mt-3 block min-h-11 leading-[26px] rounded-xl border border-gray-200 bg-gray-50 px-4 py-2 text-center text-sm font-semibold text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+        >
+          {avisos.length > 0 ? "Ver todos los avisos" : "Ir a Avisos"}
+        </Link>
       </Dropdown>
     </div>
   );

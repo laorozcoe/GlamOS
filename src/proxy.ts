@@ -10,24 +10,6 @@ import { getBusiness } from "@/lib/getBusiness";
 // - "testPrint" no llevaba "/" inicial, asi que nunca hacia match.
 const publicRoutes = ["/api/auth", "/api/mp/webhook", "/not-found", "/error-404"]
 
-// 🔐 rutas por rol
-const roleBasedRoutes = {
-  ADMIN: [
-    "/sales",
-    "/payroll",
-    "/permissions",
-    "/services",
-    "/employees",
-    "/dinero"
-  ],
-  RECEPTION: [
-    "/customers"
-  ],
-  EMPLOYEE: [
-    // Los empleados solo pueden acceder a la agenda por defecto
-  ]
-}
-
 // 🏢 obtener slug del negocio desde subdominio
 function getBusinessSlug(req: NextRequest) {
     const host = req.headers.get("host") || ""
@@ -61,35 +43,43 @@ function isPublicFile(pathname: string) {
     )
 }
 
+// 🔐 rutas exclusivas de ADMIN (el resto de rutas operativas las comparten ADMIN y RECEPTION)
+const adminOnlyRoutes = [
+  "/sales",
+  "/reports",
+  "/dinero",
+  "/payroll",
+  "/employees",
+  "/permissions",
+  "/settings",
+  "/services",
+  "/products",
+  "/coupons",
+  "/promotions",
+];
+
 // 🔐 verificar acceso por rol
 function hasAccessToRoute(userRole: string, pathname: string): boolean {
     // Rutas accesibles para todos los roles autenticados
-    const commonRoutes = ["/calendar", "/profile"];
+    const commonRoutes = ["/calendar", "/profile", "/avisos"];
 
-    if (commonRoutes.some(route => pathname.startsWith(route))) {
+    if (commonRoutes.some(route => pathname === route || pathname.startsWith(`${route}/`))) {
         return true;
     }
 
-    // ADMIN y RECEPTION acceden a todo lo demas.
-    //
-    // Esto es lo que la app ya hacia: la version anterior comparaba contra
-    // `restrictedRoutes = ["/"]` con startsWith, y como TODA ruta empieza por
-    // "/", esa primera condicion siempre se cumplia y el mapa roleBasedRoutes
-    // de abajo nunca llegaba a evaluarse. Se deja el comportamiento igual pero
-    // escrito de forma explicita.
-    //
-    // TODO: definir la matriz de permisos real por rol. `roleBasedRoutes` se
-    // mantiene como referencia de la intencion original, pero hoy no se usa:
-    // varias paginas (coupons, promotions, products, reports, settings,
-    // cashClose, attendance) no aparecen en ninguna lista, asi que activarlo
-    // tal cual dejaria a RECEPTION sin acceso a media aplicacion.
-    if (userRole === "ADMIN" || userRole === "RECEPTION") {
+    if (userRole === "ADMIN") {
         return true;
     }
 
-    const allowedRoutes = roleBasedRoutes[userRole as keyof typeof roleBasedRoutes] || [];
+    if (userRole === "RECEPTION") {
+        // Bloquear rutas exclusivas de ADMIN (coincide con AppSidebar)
+        if (adminOnlyRoutes.some(route => pathname === route || pathname.startsWith(`${route}/`))) {
+            return false;
+        }
+        return true;
+    }
 
-    return allowedRoutes.some(route => pathname.startsWith(route));
+    return false;
 }
 
 export async function proxy(request: NextRequest) {

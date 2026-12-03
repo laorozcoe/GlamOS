@@ -14,7 +14,7 @@ export default async function SalesPage() {
     return (
         <div>
             <PageBreadcrumb pageTitle="Ventas" />
-            <div className="min-h-screen rounded-2xl border border-gray-200 bg-white px-5 py-7 dark:border-gray-800 dark:bg-white/3 xl:px-10 xl:py-12">
+            <div className="min-h-screen rounded-2xl border border-gray-200 bg-white px-3.5 py-5 sm:px-5 sm:py-7 dark:border-gray-800 dark:bg-white/3 xl:px-10 xl:py-12">
                 <SalesTable sales={sales} />
             </div>
         </div>

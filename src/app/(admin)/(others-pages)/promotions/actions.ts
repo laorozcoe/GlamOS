@@ -118,36 +118,52 @@ interface CreatePromotionData {
   services: PromotionServiceInput[];
 }
 
+async function assertServicesBelongToBusiness(businessId: string, services: PromotionServiceInput[]) {
+  const uniqueIds = Array.from(new Set(services.map((s) => s.serviceId).filter(Boolean)));
+  if (uniqueIds.length === 0) return;
+
+  const validCount = await prisma.service.count({
+    where: { id: { in: uniqueIds }, businessId },
+  });
+  if (validCount !== uniqueIds.length) {
+    throw new Error("Uno o más servicios no pertenecen a este salón.");
+  }
+}
+
 export async function createPromotion(data: CreatePromotionData) {
-  const business = await requireBusiness(["ADMIN", "RECEPTION"]);
+  const business = await requireBusiness(["ADMIN"]);
   if (!business?.id) throw new Error("No business context");
 
-  const id = crypto.randomUUID();
-  await prisma.$executeRawUnsafe(
-    `INSERT INTO "Promotion" (id, "businessId", name, type, "discountType", "discountValue", "buyQuantity", "getQuantity", "startDate", "endDate", active, "usedCount", "createdAt")
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true, 0, now())`,
-    id,
-    business.id,
-    data.name,
-    data.type,
-    data.discountType ?? null,
-    data.discountValue ?? null,
-    data.buyQuantity ?? 2,
-    data.getQuantity ?? 1,
-    new Date(data.startDate),
-    new Date(data.endDate)
-  );
+  await assertServicesBelongToBusiness(business.id, data.services || []);
 
-  for (const svc of data.services) {
-    const svcId = crypto.randomUUID();
-    await prisma.$executeRawUnsafe(
-      `INSERT INTO "PromotionService" (id, "promotionId", "serviceId", role) VALUES ($1, $2, $3, $4)`,
-      svcId,
+  const id = crypto.randomUUID();
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe(
+      `INSERT INTO "Promotion" (id, "businessId", name, type, "discountType", "discountValue", "buyQuantity", "getQuantity", "startDate", "endDate", active, "usedCount", "createdAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true, 0, now())`,
       id,
-      svc.serviceId,
-      svc.role
+      business.id,
+      data.name,
+      data.type,
+      data.discountType ?? null,
+      data.discountValue ?? null,
+      data.buyQuantity ?? 2,
+      data.getQuantity ?? 1,
+      new Date(data.startDate),
+      new Date(data.endDate)
     );
-  }
+
+    for (const svc of data.services) {
+      const svcId = crypto.randomUUID();
+      await tx.$executeRawUnsafe(
+        `INSERT INTO "PromotionService" (id, "promotionId", "serviceId", role) VALUES ($1, $2, $3, $4)`,
+        svcId,
+        id,
+        svc.serviceId,
+        svc.role
+      );
+    }
+  });
 
   revalidatePath("/promotions");
   return { id };
@@ -159,47 +175,55 @@ interface UpdatePromotionData extends CreatePromotionData {
 }
 
 export async function updatePromotion(data: UpdatePromotionData) {
-  const business = await requireBusiness(["ADMIN", "RECEPTION"]);
+  const business = await requireBusiness(["ADMIN"]);
   if (!business?.id) throw new Error("No business context");
 
-  await prisma.$executeRawUnsafe(
-    `UPDATE "Promotion" SET name=$1, type=$2, "discountType"=$3, "discountValue"=$4,
-            "buyQuantity"=$5, "getQuantity"=$6, "startDate"=$7, "endDate"=$8, active=$9
-     WHERE id=$10 AND "businessId"=$11`,
-    data.name,
-    data.type,
-    data.discountType ?? null,
-    data.discountValue ?? null,
-    data.buyQuantity ?? 2,
-    data.getQuantity ?? 1,
-    new Date(data.startDate),
-    new Date(data.endDate),
-    data.active,
-    data.id,
-    business.id
-  );
+  await assertServicesBelongToBusiness(business.id, data.services || []);
 
-  await prisma.$executeRawUnsafe(
-    `DELETE FROM "PromotionService" WHERE "promotionId" = $1`,
-    data.id
-  );
-
-  for (const svc of data.services) {
-    const svcId = crypto.randomUUID();
-    await prisma.$executeRawUnsafe(
-      `INSERT INTO "PromotionService" (id, "promotionId", "serviceId", role) VALUES ($1, $2, $3, $4)`,
-      svcId,
+  await prisma.$transaction(async (tx) => {
+    const updatedRows = await tx.$executeRawUnsafe(
+      `UPDATE "Promotion" SET name=$1, type=$2, "discountType"=$3, "discountValue"=$4,
+              "buyQuantity"=$5, "getQuantity"=$6, "startDate"=$7, "endDate"=$8, active=$9
+       WHERE id=$10 AND "businessId"=$11`,
+      data.name,
+      data.type,
+      data.discountType ?? null,
+      data.discountValue ?? null,
+      data.buyQuantity ?? 2,
+      data.getQuantity ?? 1,
+      new Date(data.startDate),
+      new Date(data.endDate),
+      data.active,
       data.id,
-      svc.serviceId,
-      svc.role
+      business.id
     );
-  }
+
+    if (updatedRows === 0) {
+      throw new Error("Promoción no encontrada en este salón.");
+    }
+
+    await tx.$executeRawUnsafe(
+      `DELETE FROM "PromotionService" WHERE "promotionId" = $1`,
+      data.id
+    );
+
+    for (const svc of data.services) {
+      const svcId = crypto.randomUUID();
+      await tx.$executeRawUnsafe(
+        `INSERT INTO "PromotionService" (id, "promotionId", "serviceId", role) VALUES ($1, $2, $3, $4)`,
+        svcId,
+        data.id,
+        svc.serviceId,
+        svc.role
+      );
+    }
+  });
 
   revalidatePath("/promotions");
 }
 
 export async function deletePromotion(id: string) {
-  const business = await requireBusiness(["ADMIN", "RECEPTION"]);
+  const business = await requireBusiness(["ADMIN"]);
   if (!business?.id) throw new Error("No business context");
 
   await prisma.$executeRawUnsafe(

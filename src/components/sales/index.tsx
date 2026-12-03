@@ -1,8 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import moment from "moment";
-import { Printer } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { Printer, Search, X } from "lucide-react";
 import { toast } from "react-toastify";
 
 import DataTable, { type Column } from "@/components/ui/table/DataTable";
@@ -14,6 +13,25 @@ import { useBusiness } from "@/context/BusinessContext";
 import { usePrinter } from "@/hooks/usePrinter";
 import { PaymentMethodBadge, SaleAmount } from "./PaymentMeta";
 
+/** Formateo determinista en horario de México para evitar diferencias SSR vs cliente. */
+const formatSaleDate = (dateInput: string | Date | null | undefined): string => {
+    if (!dateInput) return "-";
+    const d = new Date(dateInput);
+    if (isNaN(d.getTime())) return "-";
+    const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/Mexico_City",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+    }).formatToParts(d);
+    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+    const period = get("dayPeriod").toLowerCase().replace(/\./g, "").replace(/\s+/g, "");
+    return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")} ${period}`;
+};
+
 export default function SalesTable({ sales }: any) {
     const business = useBusiness();
     const { printTicket } = usePrinter();
@@ -21,12 +39,35 @@ export default function SalesTable({ sales }: any) {
     const [currentPage, setCurrentPage] = useState(1);
     const [selectedSale, setSelectedSale] = useState<any | null>(null);
     const [isSaleDetailOpen, setIsSaleDetailOpen] = useState(false);
+    const [searchQuery, setSearchQuery] = useState("");
     const itemsPerPage = 7;
 
+    const methodLabels: Record<string, string> = {
+        CASH: "efectivo",
+        CARD: "tarjeta",
+        TRANSFER: "transferencia",
+    };
+
+    const filteredSales = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return sales;
+        return (sales || []).filter((sale: any) => {
+            const folio = String(sale.folio ?? "").toLowerCase();
+            const emp = `${sale.employee?.user?.name ?? ""} ${sale.employee?.user?.lastName ?? ""}`.toLowerCase();
+            const itemsText = (sale.items || []).map((i: any) => i.description || "").join(" ").toLowerCase();
+            const methodsText = (sale.payments || [])
+                .map((p: any) => `${p.method || ""} ${methodLabels[p.method] || ""}`)
+                .join(" ")
+                .toLowerCase();
+            return folio.includes(q) || emp.includes(q) || itemsText.includes(q) || methodsText.includes(q);
+        });
+    }, [sales, searchQuery]);
+
     // Lógica de paginación
-    const totalPages = Math.ceil(sales.length / itemsPerPage);
-    const startIndex = (currentPage - 1) * itemsPerPage;
-    const currentData = sales.slice(startIndex, startIndex + itemsPerPage);
+    const totalPages = Math.max(1, Math.ceil(filteredSales.length / itemsPerPage));
+    const safePage = Math.min(currentPage, totalPages);
+    const startIndex = (safePage - 1) * itemsPerPage;
+    const currentData = filteredSales.slice(startIndex, startIndex + itemsPerPage);
 
     const handleReprintSale = async (sale: any) => {
         try {
@@ -40,11 +81,11 @@ export default function SalesTable({ sales }: any) {
             const totalFallback = items.reduce((acc: number, item: any) => acc + Number(item.price || 0), 0);
             const createdAt = new Date(sale.createdAt || new Date());
 
-            await printTicket({
+            const printed = await printTicket({
                 businessName: business?.name || "",
                 folio: sale.folio || sale.id?.slice(-6) || "SALE",
                 total: Number(sale.total ?? totalFallback),
-                paymentMethod: completedPayment?.method || "N/A",
+                paymentMethod: (sale?.payments?.length || 0) > 1 ? "MÚLTIPLE" : (completedPayment?.method || "N/A"),
                 received: Number(completedPayment?.amountReceived ?? sale.total ?? totalFallback),
                 change: Number(completedPayment?.changeReturned ?? 0),
                 date: createdAt.toLocaleDateString("es-MX"),
@@ -56,7 +97,11 @@ export default function SalesTable({ sales }: any) {
                 items
             });
 
-            toast.success("Ticket reenviado a impresora.");
+            if (printed) {
+                toast.success("Ticket reenviado a impresora.");
+            } else {
+                toast.info("No hay impresora USB conectada.");
+            }
         } catch (error) {
             console.error("Error reimprimiendo ticket de venta:", error);
             toast.error("No se pudo reimprimir el ticket.");
@@ -111,7 +156,7 @@ export default function SalesTable({ sales }: any) {
             key: "fecha",
             header: "Fecha",
             className: "whitespace-nowrap tabular-nums",
-            cell: (sale) => moment(sale.createdAt).format("YYYY-MM-DD hh:mm a"),
+            cell: (sale) => formatSaleDate(sale.createdAt),
         },
         {
             key: "acciones",
@@ -138,16 +183,44 @@ export default function SalesTable({ sales }: any) {
 
     return (
         <>
-            <div className="mb-6 flex flex-wrap items-center justify-center sm:justify-end">
-                <div className="flex flex-wrap items-center justify-center gap-2 px-4 py-3 sm:justify-between">
-                    <p className="text-sm text-gray-500 dark:text-gray-400">
-                        Mostrando {sales.length === 0 ? 0 : startIndex + 1} a {Math.min(startIndex + itemsPerPage, sales.length)} de {sales.length} ventas
-                    </p>
-                    <Pagination
-                        currentPage={currentPage}
-                        totalPages={totalPages}
-                        onPageChange={setCurrentPage}
+            <div className="mb-5 flex flex-col gap-3">
+                <div className="relative w-full sm:max-w-md">
+                    <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                    <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => {
+                            setSearchQuery(e.target.value);
+                            setCurrentPage(1);
+                        }}
+                        placeholder="Buscar por folio, especialista, servicio o método..."
+                        className="h-11 w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 pl-10 pr-9 text-sm text-gray-800 dark:text-white focus:border-brand-500 focus:outline-hidden"
                     />
+                    {searchQuery && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setSearchQuery("");
+                                setCurrentPage(1);
+                            }}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-gray-400 hover:text-gray-600"
+                            aria-label="Limpiar búsqueda"
+                        >
+                            <X size={15} />
+                        </button>
+                    )}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">
+                        Mostrando {filteredSales.length === 0 ? 0 : startIndex + 1} a {Math.min(startIndex + itemsPerPage, filteredSales.length)} de {filteredSales.length} ventas
+                    </p>
+                    {totalPages > 1 && (
+                        <Pagination
+                            currentPage={safePage}
+                            totalPages={totalPages}
+                            onPageChange={setCurrentPage}
+                        />
+                    )}
                 </div>
             </div>
 
@@ -156,7 +229,7 @@ export default function SalesTable({ sales }: any) {
                 rows={currentData}
                 rowKey={(sale) => sale.id}
                 onRowClick={handleOpenSaleDetail}
-                empty="No hay ventas en este periodo."
+                empty={searchQuery ? "No hay ventas que coincidan con tu búsqueda." : "No hay ventas en este periodo."}
                 cardFooter={(sale) => (
                     <Button
                         type="button"

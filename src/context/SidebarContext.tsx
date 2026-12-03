@@ -36,7 +36,7 @@ export const SidebarProvider: React.FC<{ children: React.ReactNode }> = ({
 
   useEffect(() => {
     const handleResize = () => {
-      const mobile = window.innerWidth < 768;
+      const mobile = window.innerWidth < 1024;
       setIsMobile(mobile);
       if (!mobile) {
         setIsMobileOpen(false);
@@ -51,15 +51,17 @@ export const SidebarProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, []);
 
-  // Bloquea el scroll del body cuando el sidebar móvil está abierto
+  // Bloquea el scroll del body cuando el sidebar móvil está abierto sin pisar modales activos
   useEffect(() => {
     if (isMobileOpen) {
       document.body.style.overflow = "hidden";
-    } else {
+    } else if (!document.querySelector('[role="dialog"]')) {
       document.body.style.overflow = "";
     }
     return () => {
-      document.body.style.overflow = "";
+      if (!document.querySelector('[role="dialog"]')) {
+        document.body.style.overflow = "";
+      }
     };
   }, [isMobileOpen]);
 

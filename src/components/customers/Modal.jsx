@@ -8,10 +8,12 @@ import InputField from "@/components/form/input/InputField"
 import TextArea from "@/components/form/input/TextArea"
 
 export default function CustomerModal({ isOpen, onClose, onSave, customerToEdit, employees, handleDeleteCustomer }) {
+    const isEditing = Boolean(customerToEdit?.id);
+    const [formData, setFormData] = useState(customerToEdit || {});
 
-    // Estado inicial del formulario
-
-    const [formData, setFormData] = useState(customerToEdit);
+    useEffect(() => {
+        setFormData(customerToEdit || {});
+    }, [customerToEdit]);
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -23,7 +25,7 @@ export default function CustomerModal({ isOpen, onClose, onSave, customerToEdit,
         // Devolvemos los datos al padre. Si editamos, mantenemos el ID.
         onSave({
             ...formData,
-            id: customerToEdit?.id // Si es nuevo, esto será undefined (el backend lo crea)
+            id: isEditing ? customerToEdit.id : undefined
         });
     };
 
@@ -35,7 +37,7 @@ export default function CustomerModal({ isOpen, onClose, onSave, customerToEdit,
             <div className="w-full">
                 <div className="flex items-center justify-between border-b border-gray-200 px-5 pb-4 pr-16 pt-5 dark:border-gray-800 sm:px-6 sm:pb-5 sm:pr-20 sm:pt-6">
                     <Label className="font-semibold text-lg sm:text-xl">
-                        {customerToEdit ? 'Editar Cliente' : 'Nuevo Cliente'}
+                        {isEditing ? 'Editar Cliente' : 'Nuevo Cliente'}
                     </Label>
                 </div>
                 {/* --- BODY (FORMULARIO) --- */}
@@ -50,7 +52,7 @@ export default function CustomerModal({ isOpen, onClose, onSave, customerToEdit,
                             type="text"
                             name="name"
                             placeholder="Ej. María Pérez"
-                            value={formData.name}
+                            value={formData.name || ""}
                             onChange={handleChange} />
                     </div>
 
@@ -62,9 +64,10 @@ export default function CustomerModal({ isOpen, onClose, onSave, customerToEdit,
                             </Label>
                             <InputField
                                 type="tel"
+                                inputMode="tel"
                                 name="phone"
                                 placeholder="Ej. 614 123 4567"
-                                value={formData.phone}
+                                value={formData.phone || ""}
                                 onChange={handleChange}
                             />
                         </div>
@@ -78,7 +81,7 @@ export default function CustomerModal({ isOpen, onClose, onSave, customerToEdit,
                                 type="email"
                                 name="email"
                                 placeholder="cliente@email.com"
-                                value={formData.email}
+                                value={formData.email || ""}
                                 onChange={handleChange}
                             />
                         </div>
@@ -91,7 +94,7 @@ export default function CustomerModal({ isOpen, onClose, onSave, customerToEdit,
                         <Select
                             name="employeeId"
                             placeholder="Selecciona un empleado"
-                            value={formData.employeeId}
+                            value={formData.employeeId || ""}
                             onChange={(val) => {
                                 setFormData({
                                     ...formData,
@@ -114,7 +117,7 @@ export default function CustomerModal({ isOpen, onClose, onSave, customerToEdit,
                             name="notes"
                             rows={3}
                             placeholder="Preferencias, alergias, notas importantes..."
-                            value={formData.notes}
+                            value={formData.notes || ""}
                             onChange={handleChange}
                             className="w-full px-4 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 outline-none transition-all resize-none"
                         />
@@ -122,16 +125,18 @@ export default function CustomerModal({ isOpen, onClose, onSave, customerToEdit,
 
                     {/* --- FOOTER (BOTONES) --- */}
                     <div className="flex justify-end gap-3 pt-4 border-t border-gray-100 dark:border-gray-800 mt-2">
-                        <Button
-                            type="button"
-                            onClick={handleDeleteCustomer}
-                            variant="outline"
-                            className="flex items-center gap-2"
-                        >
-                            Eliminar
-                        </Button>
+                        {isEditing && (
+                            <Button
+                                type="button"
+                                onClick={handleDeleteCustomer}
+                                variant="outline"
+                                className="flex items-center gap-2 border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900/50 dark:text-red-400"
+                            >
+                                Eliminar
+                            </Button>
+                        )}
                         <Button type="submit" className="flex items-center gap-2">
-                            {customerToEdit ? 'Guardar Cambios' : 'Crear Cliente'}
+                            {isEditing ? 'Guardar Cambios' : 'Crear Cliente'}
                         </Button>
                     </div>
 

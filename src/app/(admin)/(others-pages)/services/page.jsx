@@ -60,27 +60,23 @@ export default function ServicesAdmin() {
     };
 
     const saveCategory = async () => {
-        console.log("Guardando categoría:", editingCategory);
-        // Aquí iría tu llamada a la Server Action o API
         if (editingCategory.id) {
-            updateServiceCategoryPrisma(editingCategory.id, bussiness.id, editingCategory.name, editingCategory.order, editingCategory.active);
+            await updateServiceCategoryPrisma(editingCategory.id, bussiness.id, editingCategory.name, editingCategory.order, editingCategory.active);
         } else {
-            createServiceCategoryPrisma(bussiness.id, editingCategory.name, editingCategory.order, editingCategory.active);
+            await createServiceCategoryPrisma(bussiness.id, editingCategory.name, editingCategory.order, editingCategory.active);
         }
 
-        fetchServiceCategories();
+        await fetchServiceCategories();
         setIsCatModalOpen(false);
     };
 
     const saveService = async () => {
-        console.log("Guardando servicio:", editingService);
-        // Aquí iría tu llamada a la Server Action o API
         if (editingService.id) {
-            updateServicePrisma(editingService.id, bussiness.id, editingService.categoryId, editingService.name, editingService.description, editingService.descriptionTicket, editingService.duration, editingService.price);
+            await updateServicePrisma(editingService.id, bussiness.id, editingService.categoryId, editingService.name, editingService.description, editingService.descriptionTicket, editingService.duration, editingService.price);
         } else {
-            createServicePrisma(bussiness.id, editingService.categoryId, editingService.name, editingService.description, editingService.descriptionTicket, editingService.duration, editingService.price);
+            await createServicePrisma(bussiness.id, editingService.categoryId, editingService.name, editingService.description, editingService.descriptionTicket, editingService.duration, editingService.price);
         }
-        if (activeCategory.id) {
+        if (activeCategory?.id) {
             const servicesData = await getServicesPrisma(bussiness.id, activeCategory.id);
             setServices(servicesData);
         }
@@ -298,8 +294,8 @@ export default function ServicesAdmin() {
                             <Select
                                 options={serviceCategories}
                                 placeholder="Seleccionar..."
-                                value={activeCategory?.id || ""}
-                                onChange={(e) => setEditingService({ ...editingService, categoryId: e.target.value })}
+                                value={editingService?.categoryId || activeCategory?.id || ""}
+                                onChange={(val) => setEditingService({ ...editingService, categoryId: val })}
                             />
                         </div>
 

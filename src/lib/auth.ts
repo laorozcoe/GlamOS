@@ -160,7 +160,6 @@ import { betterAuth } from "better-auth";
 import { createAuthMiddleware, APIError } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import prisma from "@/lib/prisma2"
-import { nextCookies } from "better-auth/next-js";
 import { hashPassword, verifyPassword } from "@/lib/hashPassword"
 import { getBusiness } from "@/lib/getBusiness"
 
@@ -213,6 +212,9 @@ export const auth = betterAuth({
   baseURL: urlBase,
   emailAndPassword: {
     enabled: true,
+    // Las cuentas solo las crea el administrador del salón desde /employees.
+    // Mantener el sign-up abierto permitía registrar usuarios arbitrarios vía POST /api/auth/sign-up/email.
+    disableSignUp: true,
     password: {
       hash: async (password) => hashPassword(password),
       verify: async ({ password, hash }) => verifyPassword(password, hash),
@@ -258,7 +260,10 @@ export const auth = betterAuth({
     }
   },
   secret: process.env.BETTER_AUTH_SECRET,
-  plugins: [nextCookies()],
+  // No usamos nextCookies(): sign-in/sign-out pasan por /api/auth/[...all],
+  // y en better-auth 1.5 + Next.js 16 el hook de nextCookies escribe una cookie
+  // de sonda en cada getSession(), disparando x-action-revalidated en cada Server Action.
+  plugins: [],
   hooks: {
     // Solo puede entrar quien tenga una membresia activa en el salon del
     // subdominio. El correo ya es unico global, asi que la identidad no es

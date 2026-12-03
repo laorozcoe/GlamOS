@@ -18,6 +18,7 @@ interface InputProps {
   success?: boolean;
   error?: boolean;
   hint?: string; // Optional hint text
+  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
   onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
 }
 
@@ -62,6 +63,7 @@ const Input: FC<InputProps> = ({
   success = false,
   error = false,
   hint,
+  inputMode,
   onKeyDown,
 }) => {
   const isDateLike = DATE_LIKE.includes(type);
@@ -100,6 +102,7 @@ const Input: FC<InputProps> = ({
         minLength={minLength}
         required={required}
         disabled={disabled}
+        inputMode={inputMode}
         onKeyDown={onKeyDown}
         onClick={isDateLike ? openNativePicker : undefined}
         className={inputClasses}

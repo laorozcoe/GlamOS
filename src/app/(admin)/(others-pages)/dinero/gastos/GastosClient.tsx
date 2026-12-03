@@ -29,9 +29,9 @@ const pesos = (n: number) =>
   new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(n);
 
 const ORIGENES = [
-  { valor: "CASH", etiqueta: "De la caja", icono: <Banknote className="size-3.5" /> },
-  { valor: "BANK", etiqueta: "Del banco", icono: <Landmark className="size-3.5" /> },
-  { valor: "OWNER", etiqueta: "De mi bolsa", icono: <Wallet className="size-3.5" /> },
+  { valor: "CASH", etiqueta: "De la caja", etiquetaCorta: "Caja", icono: <Banknote className="size-3.5 shrink-0" /> },
+  { valor: "BANK", etiqueta: "Del banco", etiquetaCorta: "Banco", icono: <Landmark className="size-3.5 shrink-0" /> },
+  { valor: "OWNER", etiqueta: "De mi bolsa", etiquetaCorta: "Dueño", icono: <Wallet className="size-3.5 shrink-0" /> },
 ] as const;
 
 const etiquetaOrigen = (v: string) => ORIGENES.find((o) => o.valor === v)?.etiqueta ?? v;
@@ -402,6 +402,7 @@ export default function GastosClient() {
                     }`}
                   >
                     {o.icono}
+                    <span className="text-xs sm:hidden">{o.etiquetaCorta}</span>
                     <span className="hidden sm:inline">{o.etiqueta}</span>
                   </button>
                 ))}

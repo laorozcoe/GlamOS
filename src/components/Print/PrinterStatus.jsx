@@ -1,45 +1,56 @@
-// components/calendar/PrinterStatus.jsx
-import React from 'react';
-import { PrinterCheck, PrinterX, PanelTopOpen } from 'lucide-react';
+"use client";
+import React, { useEffect, useState } from "react";
+import { PrinterCheck, PrinterX, PanelTopOpen } from "lucide-react";
 
-
+/**
+ * Controles de impresora térmica WebUSB.
+ * Se ocultan automáticamente en navegadores sin WebUSB (iOS Safari, Firefox, móviles)
+ * para no ensuciar el header con iconos rojos inoperantes.
+ */
 export const PrinterStatus = ({ status, onConnect, openDrawer }) => {
-    const statusConfig = {
-        online: { color: 'text-green-500', icon: PrinterCheck },
-        connecting: { color: 'text-yellow-500', icon: PrinterX, pulse: true },
-        busy: { color: 'text-orange-500', icon: PrinterX },
-        offline: { color: 'text-red-500', icon: PrinterX },
-    };
-    const config = statusConfig[status] || statusConfig.offline;
-    const Icon = config.icon; // Referencia al componente
+  const [hasWebUsb, setHasWebUsb] = useState(false);
 
-    // este center no me convense revisaro TODO
-    return (
-        <div className="flex items-center gap-8 justify-center">
-            {/* Círculo de estado */}
-            <div className="relative flex h-3 w-3">
-                {config.pulse && (
-                    <span className="animate-ping absolute h-full w-full rounded-full bg-yellow-400 opacity-75"></span>
-                )}
-            </div>
+  useEffect(() => {
+    setHasWebUsb(typeof navigator !== "undefined" && "usb" in navigator);
+  }, []);
 
-            <button
-                onClick={onConnect}
+  if (!hasWebUsb) return null;
 
-            >
-                <Icon size={24} className={config.color} />
-            </button>
+  const statusConfig = {
+    online: { color: "text-green-500", icon: PrinterCheck, label: "Impresora conectada" },
+    connecting: { color: "text-yellow-500", icon: PrinterX, pulse: true, label: "Conectando impresora..." },
+    busy: { color: "text-orange-500", icon: PrinterX, label: "Impresora ocupada" },
+    offline: { color: "text-gray-400 hover:text-gray-600 dark:text-gray-500", icon: PrinterX, label: "Conectar impresora USB" },
+  };
+  const config = statusConfig[status] || statusConfig.offline;
+  const Icon = config.icon;
 
-            <button
-                onClick={openDrawer}
+  return (
+    <div className="hidden lg:flex items-center gap-1.5">
+      <button
+        type="button"
+        onClick={onConnect}
+        title={config.label}
+        aria-label={config.label}
+        className="relative flex items-center justify-center w-10 h-10 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+      >
+        {config.pulse && (
+          <span className="animate-ping absolute top-2 right-2 h-2 w-2 rounded-full bg-yellow-400 opacity-75" />
+        )}
+        <Icon size={20} className={config.color} />
+      </button>
 
-            >
-                <PanelTopOpen size={24} className={config.color} />
-            </button>
-            {/* El Icono con tamaño definido */}
-
-
-            {/* ... botones */}
-        </div>
-    );
+      {status === "online" && (
+        <button
+          type="button"
+          onClick={openDrawer}
+          title="Abrir cajón de dinero"
+          aria-label="Abrir cajón de dinero"
+          className="flex items-center justify-center w-10 h-10 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-gray-600 dark:text-gray-300"
+        >
+          <PanelTopOpen size={20} />
+        </button>
+      )}
+    </div>
+  );
 };

@@ -1,18 +1,10 @@
 'use client'
-import { EcommerceMetrics } from "@/components/ecommerce/EcommerceMetrics";
-import React from "react";
-import MonthlyTarget from "@/components/ecommerce/MonthlyTarget";
-import MonthlySalesChart from "@/components/ecommerce/MonthlySalesChart";
-import StatisticsChart from "@/components/ecommerce/StatisticsChart";
-import RecentOrders from "@/components/ecommerce/RecentOrders";
-import DemographicCard from "@/components/ecommerce/DemographicCard";
-import Label from "@/components/form/Label"
+import React, { useState, useEffect, useCallback } from 'react';
+import Label from "@/components/form/Label";
+import { getDailySummary } from '@/lib/prisma';
 
-import { useState, useEffect, useCallback } from 'react'
-import { getDailySummary } from '@/lib/prisma'
-
-import { Users, Banknote, CreditCard, Clock } from 'lucide-react'
-import ComponentCard from "@/components/common/ComponentCard"
+import { Users, Banknote, CreditCard, Clock } from 'lucide-react';
+import ComponentCard from "@/components/common/ComponentCard";
 import { useBusiness } from "@/context/BusinessContext";
 import Button from "@/components/ui/button/Button";
 import DateField from "@/components/form/DateField";
@@ -20,46 +12,8 @@ import { Modal } from "@/components/ui/modal";
 import Switch from "@/components/form/switch/Switch";
 import { toast } from "react-toastify";
 
-// export default async function Ecommerce() {
-
-//   return (
-//     <div className=" grid-cols-12 gap-4 md:gap-6 w-full h-full flex items-center justify-center">
-
-//       {/* <img src={`/${business?.slug}/logo2.png`} className="w-96 h-96" alt="Logo" /> */}
-//       {/* <div className="col-span-12 space-y-6 xl:col-span-7">
-//         <EcommerceMetrics />
-
-//         <MonthlySalesChart />
-//       </div>
-
-//       <div className="col-span-12 xl:col-span-5">
-//         <MonthlyTarget />
-//       </div>
-
-//       <div className="col-span-12">
-//         <StatisticsChart />
-//       </div>
-
-//       <div className="col-span-12 xl:col-span-5">
-//         <DemographicCard />
-//       </div>
-
-//       <div className="col-span-12 xl:col-span-7">
-//         <RecentOrders />
-//       </div> */}
-//     </div>
-//   );
-// }
-
-
-// components/DailySummaryScreen.tsx
-
 const getTodayString = () => {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
 };
 
 export default function DailySummaryScreen() {
@@ -122,11 +76,13 @@ export default function DailySummaryScreen() {
     setLoading(false);
   }, [business?.id]);
 
-  const handleUpdateDate = async (days: number) => {
-    const newDate = new Date(selectedDate);
+  const handleUpdateDate = (days: number) => {
+    const newDate = new Date(`${selectedDate}T12:00:00-06:00`);
     newDate.setDate(newDate.getDate() + days);
-    setSelectedDate(newDate.toISOString().split('T')[0]);
+    setSelectedDate(newDate.toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' }));
   };
+
+  const isViewingToday = selectedDate === getTodayString();
 
   useEffect(() => {
     if (business?.id) {
@@ -152,66 +108,98 @@ export default function DailySummaryScreen() {
   // }
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-8">
+    <div className="px-0 sm:px-2 py-1 sm:py-2 max-w-6xl mx-auto space-y-6">
       {/* HEADER Y TOTALES DEL DÍA */}
-      <div className="gap-y-3">
-        <div className="">
-          <Label className="text-3xl font-bold text-gray-800 mb-6 text-center sm:text-start">
-            Resumen
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <Label className="hidden lg:block text-2xl sm:text-3xl font-bold text-gray-800 dark:text-white mb-0">
+            Resumen del día
           </Label>
-          <div className="flex gap-3 mb-6 justify-center w-full md:w-auto">
-            <Button onClick={() => { handleUpdateDate(-1) }}>&lt;</Button>
-            {/* <InputField type="date" value={logic.currentDate} onChange={(e) => logic.setCurrentDate(e.target.value)} /> */}
-            <DateField value={selectedDate} onChange={(date) => setSelectedDate(date)} />
-            <Button onClick={() => { handleUpdateDate(1) }}>&gt;</Button>
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <Button
+              onClick={() => handleUpdateDate(-1)}
+              className="shrink-0 px-3.5"
+              aria-label="Día anterior"
+            >
+              &lt;
+            </Button>
+            <DateField
+              value={selectedDate}
+              onChange={(date) => setSelectedDate(date)}
+              containerClassName="min-w-0 flex-1 sm:w-[190px] sm:flex-none"
+            />
+            <Button
+              onClick={() => handleUpdateDate(1)}
+              className="shrink-0 px-3.5"
+              aria-label="Día siguiente"
+            >
+              &gt;
+            </Button>
+            {!isViewingToday && (
+              <Button
+                variant="outline"
+                onClick={() => setSelectedDate(getTodayString())}
+                className="shrink-0 px-3 text-xs font-bold"
+              >
+                Hoy
+              </Button>
+            )}
           </div>
         </div>
         {loading || !summary ?
-          <div className="flex justify-center items-center h-64">
-            <p className="text-gray-500 text-lg animate-pulse">Cargando métricas del día...</p>
+          <div className="flex justify-center items-center h-48">
+            <p className="text-gray-500 text-base animate-pulse">Cargando métricas del día...</p>
           </div> :
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
             {/* Ingreso Total */}
-            <div onClick={() => handleGlobalClick("ALL")} className="cursor-pointer transition-transform hover:scale-105">
-              <div className="h-full flex flex-col rounded-2xl border border-gray-100 bg-white shadow-sm p-6 dark:border-gray-800 dark:bg-white/3">
-                <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400">Ingreso Neto Hoy</h3>
-                <p className="mt-2 text-4xl font-extrabold text-gray-900 dark:text-white">${summary.netDay.toFixed(2)}</p>
+            <div onClick={() => handleGlobalClick("ALL")} className="cursor-pointer transition-transform active:scale-[0.98] sm:hover:scale-[1.02]">
+              <div className="h-full flex flex-col justify-between rounded-2xl border border-gray-200/80 bg-white shadow-xs p-4 sm:p-5 dark:border-gray-800 dark:bg-white/3">
+                <h3 className="text-xs sm:text-sm font-medium text-gray-500 dark:text-gray-400">Ingreso Neto</h3>
+                <p className="mt-1.5 text-xl sm:text-3xl font-extrabold text-gray-900 dark:text-white tabular-nums truncate">
+                  ${summary.netDay.toFixed(2)}
+                </p>
                 {summary.totalMpFeeDay > 0 && (
-                  <div className="mt-3 pt-3 space-y-0.5 border-t border-gray-100 dark:border-gray-800">
-                    <p className="text-xs text-gray-400">Bruto: ${summary.totalDay.toFixed(2)}</p>
-                    <p className="text-xs text-orange-500 dark:text-orange-400">Comisión MP: -${summary.totalMpFeeDay.toFixed(2)}</p>
+                  <div className="mt-2 pt-2 space-y-0.5 border-t border-gray-100 dark:border-gray-800">
+                    <p className="text-[11px] text-gray-400">Bruto: ${summary.totalDay.toFixed(2)}</p>
+                    <p className="text-[11px] text-orange-500 dark:text-orange-400">MP: -${summary.totalMpFeeDay.toFixed(2)}</p>
                   </div>
                 )}
               </div>
             </div>
 
             {/* Efectivo */}
-            <div onClick={() => handleGlobalClick("CASH")} className="cursor-pointer transition-transform hover:scale-105">
-              <div className="h-full flex flex-col rounded-2xl border border-green-100 bg-green-50 shadow-sm p-6 dark:border-green-900/40 dark:bg-green-900/10">
-                <h3 className="text-sm font-medium text-gray-600 dark:text-gray-300">Total Efectivo</h3>
-                <p className="mt-2 text-3xl font-bold text-green-600 dark:text-green-400">${summary.totalCashDay.toFixed(2)}</p>
+            <div onClick={() => handleGlobalClick("CASH")} className="cursor-pointer transition-transform active:scale-[0.98] sm:hover:scale-[1.02]">
+              <div className="h-full flex flex-col justify-between rounded-2xl border border-green-100 bg-green-50 shadow-xs p-4 sm:p-5 dark:border-green-900/40 dark:bg-green-900/10">
+                <h3 className="text-xs sm:text-sm font-medium text-gray-600 dark:text-gray-300">Efectivo</h3>
+                <p className="mt-1.5 text-xl sm:text-3xl font-bold text-green-600 dark:text-green-400 tabular-nums truncate">
+                  ${summary.totalCashDay.toFixed(2)}
+                </p>
               </div>
             </div>
 
             {/* Tarjeta (con neto y comisión) */}
-            <div onClick={() => handleGlobalClick("CARD")} className="cursor-pointer transition-transform hover:scale-105">
-              <div className="h-full flex flex-col rounded-2xl border border-blue-100 bg-blue-50 shadow-sm p-6 dark:border-blue-900/40 dark:bg-blue-900/10">
-                <h3 className="text-sm font-medium text-gray-600 dark:text-gray-300">Tarjeta (neto)</h3>
-                <p className="mt-2 text-3xl font-bold text-blue-600 dark:text-blue-400">${summary.netCardDay.toFixed(2)}</p>
+            <div onClick={() => handleGlobalClick("CARD")} className="cursor-pointer transition-transform active:scale-[0.98] sm:hover:scale-[1.02]">
+              <div className="h-full flex flex-col justify-between rounded-2xl border border-blue-100 bg-blue-50 shadow-xs p-4 sm:p-5 dark:border-blue-900/40 dark:bg-blue-900/10">
+                <h3 className="text-xs sm:text-sm font-medium text-gray-600 dark:text-gray-300">Tarjeta (neto)</h3>
+                <p className="mt-1.5 text-xl sm:text-3xl font-bold text-blue-600 dark:text-blue-400 tabular-nums truncate">
+                  ${summary.netCardDay.toFixed(2)}
+                </p>
                 {summary.totalMpFeeDay > 0 && (
-                  <div className="mt-3 pt-3 space-y-0.5 border-t border-blue-100 dark:border-blue-900/40">
-                    <p className="text-xs text-gray-400">Bruto: ${summary.totalCardDay.toFixed(2)}</p>
-                    <p className="text-xs text-orange-500 dark:text-orange-400">Comisión MP: -${summary.totalMpFeeDay.toFixed(2)}</p>
+                  <div className="mt-2 pt-2 space-y-0.5 border-t border-blue-100 dark:border-blue-900/40">
+                    <p className="text-[11px] text-gray-400">Bruto: ${summary.totalCardDay.toFixed(2)}</p>
+                    <p className="text-[11px] text-orange-500 dark:text-orange-400">MP: -${summary.totalMpFeeDay.toFixed(2)}</p>
                   </div>
                 )}
               </div>
             </div>
 
             {/* Transferencia */}
-            <div onClick={() => handleGlobalClick("TRANSFER")} className="cursor-pointer transition-transform hover:scale-105">
-              <div className="h-full flex flex-col rounded-2xl border border-violet-100 bg-violet-50 shadow-sm p-6 dark:border-violet-900/40 dark:bg-violet-900/10">
-                <h3 className="text-sm font-medium text-gray-600 dark:text-gray-300">Total Transferencia</h3>
-                <p className="mt-2 text-3xl font-bold text-violet-600 dark:text-violet-400">${summary.totaTransferDay.toFixed(2)}</p>
+            <div onClick={() => handleGlobalClick("TRANSFER")} className="cursor-pointer transition-transform active:scale-[0.98] sm:hover:scale-[1.02]">
+              <div className="h-full flex flex-col justify-between rounded-2xl border border-violet-100 bg-violet-50 shadow-xs p-4 sm:p-5 dark:border-violet-900/40 dark:bg-violet-900/10">
+                <h3 className="text-xs sm:text-sm font-medium text-gray-600 dark:text-gray-300">Transferencia</h3>
+                <p className="mt-1.5 text-xl sm:text-3xl font-bold text-violet-600 dark:text-violet-400 tabular-nums truncate">
+                  ${summary.totaTransferDay.toFixed(2)}
+                </p>
               </div>
             </div>
           </div>
@@ -220,13 +208,13 @@ export default function DailySummaryScreen() {
       {/* TARJETAS POR EMPLEADO */}
       {loading || !summary ? <></> :
         <div>
-          <div className="text-2xl font-semibold text-gray-800 mb-4 flex items-center justify-center sm:justify-start gap-2 text-center sm:text-start">
-            <Users className="w-6 h-6 text-gray-500" />
-            <Label className="">Rendimiento por Empleado</Label>
+          <div className="text-lg sm:text-xl font-semibold text-gray-800 dark:text-white mb-3 flex items-center gap-2">
+            <Users className="w-5 h-5 text-brand-500" />
+            <Label className="mb-0 text-base sm:text-lg font-bold">Rendimiento por Empleado</Label>
           </div>
-          <div className="grid grid-cols-[repeat(auto-fit,320px)] justify-center gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {summary.employeeStats.map((emp: any) => (
-              <div key={emp.id} onClick={() => handleEmployeeClick(emp)} className="cursor-pointer transition-transform hover:scale-105">
+              <div key={emp.id} onClick={() => handleEmployeeClick(emp)} className="cursor-pointer transition-transform active:scale-[0.99] sm:hover:scale-[1.01]">
                 <ComponentCard title={emp.name}>
                   <div className="p-4 space-y-4">
 

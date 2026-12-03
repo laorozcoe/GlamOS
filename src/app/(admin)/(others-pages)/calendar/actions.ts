@@ -1,21 +1,58 @@
 "use server";
 import prisma from "@/lib/prisma2";
-import { requireBusiness } from "@/lib/session";
+import { requireBusiness, requireSession } from "@/lib/session";
 import { revalidatePath } from "next/cache";
 import { avisarAAdmins } from "@/lib/avisos";
 
 export async function requestAppointmentModification(payload: any) {
-  const business = await requireBusiness();
-  if (!business) throw new Error("No business found");
+  const ctx = await requireSession();
+  const { business, employeeId: sessionEmployeeId, role } = ctx;
 
-  const { appointmentId, serviceId, action, employeeRequesterId, appointmentServiceId } = payload;
+  const { appointmentId, serviceId, action, appointmentServiceId } = payload ?? {};
+
+  if (!appointmentId || (action !== "ADD" && action !== "REMOVE")) {
+    throw new Error("Solicitud inválida.");
+  }
+
+  // Verificar que la cita pertenezca a este salón (y a la empleada si es EMPLOYEE).
+  const appointment = await prisma.appointment.findFirst({
+    where: {
+      id: appointmentId,
+      businessId: business.id,
+      active: true,
+      ...(role === "EMPLOYEE" ? { employeeId: sessionEmployeeId } : {}),
+    },
+    select: { id: true },
+  });
+  if (!appointment) {
+    throw new Error("La cita no existe o no tienes permiso sobre ella.");
+  }
+
+  if (serviceId) {
+    const svc = await prisma.service.findFirst({
+      where: { id: serviceId, businessId: business.id },
+      select: { id: true },
+    });
+    if (!svc) throw new Error("Servicio no pertenece a este salón.");
+  }
+
+  if (action === "REMOVE" && appointmentServiceId) {
+    const apptSvc = await prisma.appointmentService.findFirst({
+      where: { id: appointmentServiceId, appointmentId: appointment.id },
+      select: { id: true },
+    });
+    if (!apptSvc) throw new Error("El servicio indicado no pertenece a esta cita.");
+  }
+
+  // El solicitante siempre sale de la sesión (no se confía en employeeRequesterId del cliente).
+  const requesterId = sessionEmployeeId;
 
   const request = await prisma.appointmentServiceRequest.create({
     data: {
-      appointmentId,
-      serviceId,
-      appointmentServiceId, // Present if action === "REMOVE"
-      employeeRequesterId,
+      appointmentId: appointment.id,
+      serviceId: serviceId || null,
+      appointmentServiceId: appointmentServiceId || null,
+      employeeRequesterId: requesterId,
       action,
       status: "PENDING",
     },
@@ -27,7 +64,7 @@ export async function requestAppointmentModification(payload: any) {
   // que caerse la pantalla por un aviso.
   try {
     const quien = await prisma.employee.findUnique({
-      where: { id: employeeRequesterId },
+      where: { id: requesterId },
       select: { user: { select: { name: true, lastName: true } } },
     });
     const nombre = [quien?.user?.name, quien?.user?.lastName].filter(Boolean).join(" ").trim();
@@ -52,10 +89,15 @@ export async function requestAppointmentModification(payload: any) {
 }
 
 export async function getPendingRequests(appointmentId?: string) {
-  const business = await requireBusiness();
-  if (!business) throw new Error("No business found");
+  const { business, role, employeeId } = await requireSession();
 
-  const filter: any = { status: "PENDING", appointment: { businessId: business.id } };
+  const filter: any = {
+    status: "PENDING",
+    appointment: {
+      businessId: business.id,
+      ...(role === "EMPLOYEE" ? { employeeId } : {}),
+    },
+  };
   if (appointmentId) filter.appointmentId = appointmentId;
 
   const requests = await prisma.appointmentServiceRequest.findMany({
@@ -64,28 +106,35 @@ export async function getPendingRequests(appointmentId?: string) {
       service: true,
       appointment: true,
       employee: {
-        include: { user: true }
-      }
-    }
+        include: {
+          user: {
+            select: { id: true, name: true, lastName: true, email: true },
+          },
+        },
+      },
+    },
   });
 
   return requests;
 }
 
 export async function resolveModificationRequest(requestId: string, approved: boolean, price?: number) {
-  const business = await requireBusiness();
+  const business = await requireBusiness(["ADMIN", "RECEPTION"]);
   if (!business) throw new Error("No business found");
 
-  const request = await prisma.appointmentServiceRequest.findUnique({
-    where: { id: requestId },
+  const request = await prisma.appointmentServiceRequest.findFirst({
+    where: {
+      id: requestId,
+      appointment: { businessId: business.id },
+    },
     include: { appointment: true, service: true },
   });
 
-  if (!request) throw new Error("Request not found");
+  if (!request) throw new Error("Solicitud no encontrada en este salón");
 
   if (!approved) {
     await prisma.appointmentServiceRequest.update({
-      where: { id: requestId },
+      where: { id: request.id },
       data: { status: "REJECTED" },
     });
     revalidatePath("/calendar");
@@ -94,39 +143,40 @@ export async function resolveModificationRequest(requestId: string, approved: bo
 
   // Si fue aprobado
   if (request.action === "ADD") {
+    const addedPrice = price ?? request.service?.price ?? 0;
     await prisma.appointmentService.create({
       data: {
         appointmentId: request.appointmentId,
         serviceId: request.serviceId,
-        price: price || request.service?.price || 0,
+        price: addedPrice,
       }
     });
 
     // Sumar el precio al totalAmount del appointment
     await prisma.appointment.update({
-      where: { id: request.appointmentId },
+      where: { id: request.appointmentId, businessId: business.id },
       data: {
-        totalAmount: request.appointment.totalAmount + (price || request.service?.price || 0)
+        totalAmount: request.appointment.totalAmount + addedPrice
       }
     });
   } else if (request.action === "REMOVE" && request.appointmentServiceId) {
-    const apptService = await prisma.appointmentService.findUnique({
-       where: { id: request.appointmentServiceId }
+    const apptService = await prisma.appointmentService.findFirst({
+       where: { id: request.appointmentServiceId, appointmentId: request.appointmentId }
     });
     
     if (apptService) {
        await prisma.appointment.update({
-        where: { id: request.appointmentId },
+        where: { id: request.appointmentId, businessId: business.id },
         data: { totalAmount: Math.max(0, request.appointment.totalAmount - apptService.price) }
       });
       await prisma.appointmentService.delete({
-        where: { id: request.appointmentServiceId }
+        where: { id: apptService.id }
       });
     }
   }
 
   await prisma.appointmentServiceRequest.update({
-    where: { id: requestId },
+    where: { id: request.id },
     data: { status: "APPROVED" },
   });
 

@@ -9,6 +9,7 @@ import React, { useEffect, useState } from "react";
 import { useBusiness } from "@/context/BusinessContext";
 import { authClient } from "@/lib/auth-client";
 import { useRouter } from "next/navigation";
+import { toast } from "react-toastify";
 
 
 export default function SignInForm() {
@@ -17,51 +18,52 @@ export default function SignInForm() {
   const [password, setPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false);
   const [isChecked, setIsChecked] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const business = useBusiness()
 
   async function handleLogin(e: React.FormEvent) {
-    e.preventDefault()
-    debugger
-    const slug = business?.slug
+    e.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
 
-    // const res = await signIn("credentials", {
-    //   email,
-    //   password,
-    //   slug,
-    //   redirect: true,
-    //   callbackUrl: "/",
-    // })
-    const { data, error } = await authClient.signIn.email({
-      email,
-      password,
-      rememberMe: true,
-    }, {
-      // Usamos hooks para controlar el flujo
-      onSuccess: () => {
-        router.push("/"); // Forzamos la navegación
-        router.refresh(); // Refrescamos para que el middleware vea la nueva cookie
-      },
-      onError: (ctx) => {
-        alert("Error: " + ctx.error.message);
-      }
-    });
+    try {
+      await authClient.signIn.email({
+        email: email.trim(),
+        password,
+        rememberMe: true,
+      }, {
+        onSuccess: () => {
+          router.push("/"); // Forzamos la navegación
+          router.refresh(); // Refrescamos para que el middleware vea la nueva cookie
+        },
+        onError: (ctx) => {
+          toast.error(ctx.error.message || "Correo o contraseña incorrectos.");
+          setSubmitting(false);
+        }
+      });
+    } catch {
+      toast.error("No se pudo iniciar sesión. Intenta de nuevo.");
+      setSubmitting(false);
+    }
   }
 
   return (
-    <div className="flex flex-col flex-1 lg:w-1/2 w-full">
-      <div className="w-full max-w-md sm:pt-10 mx-auto mb-5">
-      </div>
-      <div className="flex flex-col justify-start sm:justify-center items-center flex-1 w-full max-w-md mx-auto -500">
-        <div>
-          <div className="mb-5 sm:mb-8">
-            <div className="flex justify-center">
-              <img src={`/${business?.slug}/logo2.png`} alt="" className="h-60 w-60 justify-center lg:hidden " />
+    <div className="flex flex-col flex-1 justify-center lg:w-1/2 w-full py-6 sm:py-10">
+      <div className="flex flex-col justify-center items-center w-full max-w-md mx-auto">
+        <div className="w-full">
+          <div className="mb-5 sm:mb-7 text-center">
+            <div className="flex justify-center mb-3 lg:hidden">
+              <img
+                src={`/${business?.slug}/logo2.png`}
+                alt={business?.name || "Logo"}
+                className="h-24 w-24 sm:h-28 sm:w-28 object-contain"
+              />
             </div>
-            <h1 className="mb-2 font-semibold text-gray-800 text-title-sm text-center dark:text-white/90 sm:text-title-md ">
+            <h1 className="mb-1.5 font-semibold text-gray-800 text-title-sm dark:text-white/90 sm:text-title-md">
               Inicia Sesión
             </h1>
             <p className="text-sm text-gray-500 dark:text-gray-400">
-              Ingresa tu correo electrónico y contraseña para iniciar sesión
+              Ingresa tu correo electrónico y contraseña para continuar
             </p>
           </div>
           <div>
@@ -118,7 +120,7 @@ export default function SignInForm() {
               </div>
             </div> */}
             <form onSubmit={handleLogin}>
-              <div className="space-y-6">
+              <div className="space-y-4 sm:space-y-5">
                 <div>
                   <Label>
                     Correo <span className="text-error-500">*</span>{" "}
@@ -163,8 +165,8 @@ export default function SignInForm() {
                   </Link>
                 </div> */}
                 <div>
-                  <Button className="w-full" size="sm" type="submit">
-                    Iniciar Sesión
+                  <Button className="w-full" size="sm" type="submit" disabled={submitting}>
+                    {submitting ? "Iniciando sesión..." : "Iniciar Sesión"}
                   </Button>
                 </div>
               </div>

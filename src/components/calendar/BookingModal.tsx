@@ -1,11 +1,11 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Modal } from "@/components/ui/modal";
 import Select from "@/components/form/Select";
 import InputField from '@/components/form/input/InputField';
 import { ServiceSelector } from "@/components/calendar/ServiceSelector";
 import { ProductBrowserModal } from "@/components/calendar/ProductBrowserModal";
 import Button from "../ui/button/Button";
-import { Trash, User, Calendar, Sparkles, Receipt, ChevronRight, ChevronLeft, SquarePlus, Search, Check, X, Tag } from 'lucide-react';
+import { Trash, User, Calendar, Sparkles, Search, Check, X, Tag, Plus } from 'lucide-react';
 import Label from "@/components/form/Label";
 
 interface BookingModalProps {
@@ -62,6 +62,15 @@ export const BookingModal: React.FC<BookingModalProps> = (props) => {
     const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
     const [isServiceBrowserOpen, setIsServiceBrowserOpen] = useState(false);
     const [isProductBrowserOpen, setIsProductBrowserOpen] = useState(false);
+    const [customerSearch, setCustomerSearch] = useState("");
+    const [showInlineSuggestions, setShowInlineSuggestions] = useState(false);
+
+    useEffect(() => {
+        if (!isOpen) {
+            setCustomerSearch("");
+            setShowInlineSuggestions(false);
+        }
+    }, [isOpen]);
 
     // --- HELPERS ---
     // El anticipo nunca puede pasar del total: si la clienta quito servicios
@@ -74,6 +83,42 @@ export const BookingModal: React.FC<BookingModalProps> = (props) => {
         label: `${e.user.name} ${e.user.lastName}`
     }));
 
+    const inlineCustomerMatches = useMemo(() => {
+        if (!showInlineSuggestions) return [];
+        const qName = (customer?.name || "").trim().toLowerCase();
+        const qPhone = (customer?.phone || "").replace(/\D/g, "");
+        if (qName.length < 2 && qPhone.length < 3) return [];
+
+        return customers
+            .filter((cc: any) => {
+                const nameMatch = qName.length >= 2 && (cc.name || "").toLowerCase().includes(qName);
+                const phoneDigits = (cc.phone || "").replace(/\D/g, "");
+                const phoneMatch = qPhone.length >= 3 && phoneDigits.includes(qPhone);
+                // Ocultar si ya coincide exactamente con el cliente actual
+                const exactSame =
+                    (cc.name || "").trim().toLowerCase() === qName &&
+                    phoneDigits === qPhone;
+                return (nameMatch || phoneMatch) && !exactSame;
+            })
+            .slice(0, 5);
+    }, [customers, customer?.name, customer?.phone, showInlineSuggestions]);
+
+    const filteredModalCustomers = useMemo(() => {
+        const q = customerSearch.trim().toLowerCase();
+        if (!q) return customers;
+        const qDigits = q.replace(/\D/g, "");
+        return customers.filter((cc: any) => {
+            const nameHit = (cc.name || "").toLowerCase().includes(q);
+            const phoneHit = qDigits.length > 0 && (cc.phone || "").replace(/\D/g, "").includes(qDigits);
+            return nameHit || phoneHit;
+        });
+    }, [customers, customerSearch]);
+
+    const quickServices = useMemo(() => (props.services || []).slice(0, 6), [props.services]);
+
+    const getServiceCountInTicket = (serviceId: string) =>
+        appointments.filter((a: any) => a.serviceId === serviceId && !a.isPendingRemove).length;
+
     const handleRemoveInstance = (serviceId: any) => {
         const indexToRemove = [...appointments].reverse().findIndex((a: any) => a.serviceId === serviceId);
         if (indexToRemove !== -1) {
@@ -82,60 +127,87 @@ export const BookingModal: React.FC<BookingModalProps> = (props) => {
         }
     };
 
-    const handleSelectCustomer = (customer: any) => {
-        setCustomer(customer)
+    const handleSelectCustomer = (selected: any) => {
+        setCustomer({
+            name: selected.name || "",
+            phone: selected.phone || "",
+        });
+        setShowInlineSuggestions(false);
+        setCustomerSearch("");
         setIsSearchModalOpen(false);
-    }
+    };
 
     return (
         <>
             <Modal
                 isOpen={isOpen}
                 onClose={onClose}
-                className="max-w-3xl sm:max-w-7xl sm:h-[85svh] bg-white dark:bg-gray-900 shadow-2xl overflow-hidden flex flex-col p-0"
+                className="max-w-3xl sm:max-w-7xl sm:h-[85svh] bg-gray-100 dark:bg-gray-950 shadow-2xl overflow-hidden flex flex-col p-0"
                 mobileVariant="fullscreen"
                 showCloseButton={true}
             >
-                {/* --- HEADER --- */}
-                <div className="flex-none px-6 py-4 border-b border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30 flex justify-between items-center z-20">
+                {/* --- HEADER FIJO (blanco con sombra hacia el scroll gris) --- */}
+                <div className="flex-none px-5 py-3.5 pr-16 sm:px-6 sm:py-4 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-[0_2px_10px_rgba(15,23,42,0.07)] flex justify-between items-center z-20">
                     <div>
                         <Label className="text-xl sm:text-2xl font-black leading-tight">
                             {isEditing ? "Detalle de Cita" : "Nueva Cita"}
                         </Label>
-                        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                            {isEditing ? "Visualiza y edita los detalles de la visita." : "Llena los datos para programar un servicio."}
+                        <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-0.5">
+                            {isEditing ? "Visualiza y edita los detalles de la visita." : "Desliza para completar los datos del servicio."}
                         </p>
                     </div>
                 </div>
 
-                {/* --- BODY SCROLL --- */}
-                <div className="flex-1 overflow-y-auto lg:overflow-hidden p-4 md:p-6 bg-white dark:bg-gray-900 lg:grid lg:grid-cols-12 lg:gap-8">
+                {/* --- BODY SCROLL (fondo gris claro con tarjetas blancas elevadas) --- */}
+                <div className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden p-4 md:p-6 bg-gray-100 dark:bg-gray-950 custom-scrollbar lg:grid lg:grid-cols-12 lg:gap-6">
 
                     <div className="lg:col-span-7 lg:overflow-y-auto custom-scrollbar lg:pr-2 pb-4 lg:pb-0">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 mb-6 lg:mb-0">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 md:gap-5 mb-5 lg:mb-0">
 
                             {/* Bloque 1: Especialista */}
-                            <div className="bg-gray-50 dark:bg-gray-800/30 p-4 md:p-5 rounded-2xl border border-gray-100 dark:border-gray-800">
-                                <Label className="text-sm font-bold text-gray-700 dark:text-gray-300 uppercase mb-4 flex items-center gap-2">
+                            <div className="bg-white dark:bg-gray-900 p-4 md:p-5 rounded-2xl border border-gray-200/80 dark:border-gray-800 shadow-xs">
+                                <Label className="text-sm font-bold text-gray-700 dark:text-gray-300 uppercase mb-3 flex items-center gap-2">
                                     <User size={18} className="text-brand-500" /> Especialista
                                 </Label>
-                                <div>
-                                    <Select
-                                        className="w-full p-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm focus:border-brand-500 dark:text-white"
-                                        options={employeeOptions}
-                                        placeholder="Seleccionar especialista..."
-                                        value={selectedEmployee?.id || selectedEmployee || ""}
-                                        onChange={(val) => {
-                                            const emp = employees.find((e: any) => String(e.id) === val);
-                                            setSelectedEmployee(emp || val);
-                                        }}
-                                    />
-                                </div>
+                                {employees.length > 0 && employees.length <= 6 ? (
+                                    <div className="flex flex-wrap gap-2">
+                                        {employees.map((emp: any) => {
+                                            const active = String(selectedEmployee?.id || selectedEmployee || "") === String(emp.id);
+                                            return (
+                                                <button
+                                                    key={emp.id}
+                                                    type="button"
+                                                    onClick={() => setSelectedEmployee(emp)}
+                                                    className={`px-3.5 py-2 rounded-xl text-sm font-semibold border transition-all active:scale-95 ${
+                                                        active
+                                                            ? "bg-brand-500 border-brand-500 text-white shadow-xs"
+                                                            : "bg-gray-50 border-gray-200 text-gray-700 hover:bg-gray-100 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-200"
+                                                    }`}
+                                                >
+                                                    {emp.user.name}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                ) : (
+                                    <div>
+                                        <Select
+                                            className="w-full p-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm focus:border-brand-500 dark:text-white"
+                                            options={employeeOptions}
+                                            placeholder="Seleccionar especialista..."
+                                            value={selectedEmployee?.id || selectedEmployee || ""}
+                                            onChange={(val) => {
+                                                const emp = employees.find((e: any) => String(e.id) === val);
+                                                setSelectedEmployee(emp || val);
+                                            }}
+                                        />
+                                    </div>
+                                )}
                             </div>
 
                             {/* Bloque 2: Fecha y Hora */}
-                            <div className="bg-gray-50 dark:bg-gray-800/30 p-4 md:p-5 rounded-2xl border border-gray-100 dark:border-gray-800">
-                                <Label className="text-sm font-bold text-gray-700 dark:text-gray-300 uppercase mb-4 flex items-center gap-2">
+                            <div className="bg-white dark:bg-gray-900 p-4 md:p-5 rounded-2xl border border-gray-200/80 dark:border-gray-800 shadow-xs">
+                                <Label className="text-sm font-bold text-gray-700 dark:text-gray-300 uppercase mb-3 flex items-center gap-2">
                                     <Calendar size={18} className="text-brand-500" /> Fecha y Horario
                                 </Label>
                                 <div className="grid grid-cols-2 gap-3">
@@ -156,61 +228,143 @@ export const BookingModal: React.FC<BookingModalProps> = (props) => {
 
                             {/* Bloque 3: Cliente (Ocupa 2 columnas en desktop) */}
                             {canViewClientData && (
-                            <div className="md:col-span-2 bg-gray-50 dark:bg-gray-800/30 p-4 md:p-5 rounded-2xl border border-gray-100 dark:border-gray-800">
-                                <Label className="text-sm font-bold text-gray-700 dark:text-gray-300 uppercase mb-4 flex items-center gap-2">
-                                    <User size={18} className="text-brand-500" /> Datos del Cliente
-                                </Label>
-                                <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-4 items-end">
+                            <div className="md:col-span-2 bg-white dark:bg-gray-900 p-4 md:p-5 rounded-2xl border border-gray-200/80 dark:border-gray-800 shadow-xs">
+                                <div className="flex items-center justify-between gap-2 mb-3">
+                                    <Label className="text-sm font-bold text-gray-700 dark:text-gray-300 uppercase flex items-center gap-2 mb-0">
+                                        <User size={18} className="text-brand-500" /> Datos del Cliente
+                                    </Label>
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsSearchModalOpen(true)}
+                                        className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-3 py-1.5 text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700"
+                                    >
+                                        <Search size={14} /> Directorio ({customers.length})
+                                    </button>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <div>
                                         <Label className="text-xs font-medium mb-1.5 block text-gray-500 dark:text-gray-400">Teléfono</Label>
-                                        <InputField className="w-full p-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm dark:text-white" name="phone" value={customer.phone} type="number" onChange={handleChangeCustomer} placeholder="10 dígitos" />
+                                        <InputField
+                                            className="w-full p-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm dark:text-white"
+                                            name="phone"
+                                            value={customer.phone}
+                                            type="tel"
+                                            inputMode="tel"
+                                            onChange={(e) => {
+                                                setShowInlineSuggestions(true);
+                                                handleChangeCustomer(e);
+                                            }}
+                                            placeholder="10 dígitos"
+                                        />
                                     </div>
                                     <div>
                                         <Label className="text-xs font-medium mb-1.5 block text-gray-500 dark:text-gray-400">Nombre</Label>
-                                        <InputField className="w-full p-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm dark:text-white" name="name" value={customer.name} onChange={handleChangeCustomer} placeholder="Nombre completo" />
+                                        <InputField
+                                            className="w-full p-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm dark:text-white"
+                                            name="name"
+                                            value={customer.name}
+                                            onChange={(e) => {
+                                                setShowInlineSuggestions(true);
+                                                handleChangeCustomer(e);
+                                            }}
+                                            placeholder="Escribe para buscar o registrar"
+                                        />
                                     </div>
-                                    <Button
-                                        onClick={() => setIsSearchModalOpen(true)}
-                                        type="button"
-                                        variant="outline"
-                                        className="h-11.5 px-6 rounded-xl border-gray-300 dark:border-gray-600 flex items-center gap-2 text-sm font-bold"
-                                    >
-                                        <Search size={16} /> <span className="hidden sm:inline">Buscar</span>
-                                    </Button>
                                 </div>
+
+                                {/* Autocompletado instantáneo (1 toque) */}
+                                {inlineCustomerMatches.length > 0 && (
+                                    <div className="mt-3 rounded-xl border border-brand-200 dark:border-brand-800/70 bg-brand-50/40 dark:bg-brand-950/30 p-2">
+                                        <p className="px-2 pb-1 text-[11px] font-bold uppercase tracking-wide text-brand-700 dark:text-brand-300">
+                                            Clientes coincidentes (toca para seleccionar)
+                                        </p>
+                                        <div className="divide-y divide-brand-100 dark:divide-brand-900/40">
+                                            {inlineCustomerMatches.map((cc: any) => (
+                                                <button
+                                                    key={cc.id}
+                                                    type="button"
+                                                    onClick={() => handleSelectCustomer(cc)}
+                                                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-white dark:hover:bg-gray-800 transition-colors"
+                                                >
+                                                    <span className="truncate text-sm font-bold text-gray-800 dark:text-white">
+                                                        {cc.name}
+                                                    </span>
+                                                    <span className="shrink-0 text-xs font-medium text-gray-500 dark:text-gray-400 tabular-nums">
+                                                        {cc.phone || "Sin tel."}
+                                                    </span>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                             )}
                         </div>
                     </div>
 
                     {/* Bloque 4: Servicios */}
-                    <div className="lg:col-span-5 border-t border-gray-100 dark:border-gray-800 pt-6 lg:border-t-0 lg:border-l lg:pl-8 lg:pt-0 lg:flex lg:flex-col lg:h-full lg:overflow-hidden">
-                        <div className="flex-none flex flex-col xl:flex-row justify-between items-start xl:items-center mb-5 gap-3">
-                            <Label className="text-lg font-black text-gray-900 dark:text-white flex items-center gap-2">
-                                <Tag size={20} className="text-brand-500" /> Servicios ({appointments.length})
+                    <div className="lg:col-span-5 bg-white dark:bg-gray-900 p-4 md:p-5 rounded-2xl border border-gray-200/80 dark:border-gray-800 shadow-xs lg:flex lg:flex-col lg:h-full lg:overflow-hidden">
+                        <div className="flex-none flex flex-col xl:flex-row justify-between items-start xl:items-center mb-4 gap-3">
+                            <Label className="text-base sm:text-lg font-black text-gray-900 dark:text-white flex items-center gap-2">
+                                <Tag size={18} className="text-brand-500" /> Servicios ({appointments.length})
                             </Label>
                             <div className="flex gap-2 w-full sm:w-auto">
                                 <Button
                                     variant="outline"
                                     onClick={() => setExtraServicesModal(true)}
-                                    className="px-4 py-2 border-brand-200 text-brand-600 hover:bg-brand-50 flex-1 sm:flex-none dark:border-brand-800 dark:text-brand-400 dark:hover:bg-brand-900/30 hidden sm:flex"
+                                    className="px-3 py-2 text-xs sm:text-sm border-brand-200 text-brand-600 hover:bg-brand-50 flex-1 sm:flex-none dark:border-brand-800 dark:text-brand-400 dark:hover:bg-brand-900/30"
                                 >
                                     + Extra
                                 </Button>
                                 <Button
                                     onClick={() => setIsServiceBrowserOpen(true)}
-                                    className="px-5 py-2 flex-1 sm:flex-none bg-brand-500 hover:bg-brand-600 shadow-md"
+                                    className="px-3.5 py-2 text-xs sm:text-sm flex-1 sm:flex-none bg-brand-500 hover:bg-brand-600 shadow-sm"
                                 >
                                     + Servicio
                                 </Button>
                                 <Button
                                     onClick={() => setIsProductBrowserOpen(true)}
-                                    className="px-5 py-2 flex-1 sm:flex-none bg-blue-500 hover:bg-blue-600 shadow-md"
+                                    className="px-3.5 py-2 text-xs sm:text-sm flex-1 sm:flex-none bg-blue-500 hover:bg-blue-600 shadow-sm"
                                 >
                                     + Producto
                                 </Button>
                             </div>
                         </div>
+
+                        {/* Chips rápidos de servicios (1 toque sin abrir sub-modal) */}
+                        {quickServices.length > 0 && (
+                            <div className="flex-none mb-3">
+                                <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500 mb-1.5">
+                                    Acceso rápido
+                                </p>
+                                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                                    {quickServices.map((svc: any) => {
+                                        const count = getServiceCountInTicket(svc.id);
+                                        return (
+                                            <button
+                                                key={svc.id}
+                                                type="button"
+                                                onClick={() => props.onAddService(svc)}
+                                                className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all active:scale-95 ${
+                                                    count > 0
+                                                        ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-300"
+                                                        : "border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+                                                }`}
+                                            >
+                                                <Plus size={12} />
+                                                <span className="max-w-[130px] truncate">{svc.name}</span>
+                                                <span className="text-[11px] opacity-75">${svc.price}</span>
+                                                {count > 0 && (
+                                                    <span className="rounded-full bg-brand-500 px-1.5 text-[10px] font-bold text-white">
+                                                        {count}
+                                                    </span>
+                                                )}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
 
                         <div className="flex-1 lg:overflow-y-auto custom-scrollbar space-y-3 lg:pr-2 lg:pb-6">
                             {appointments.length === 0 ? (
@@ -269,7 +423,7 @@ export const BookingModal: React.FC<BookingModalProps> = (props) => {
                     </div>
                 </div>
 
-                <div className="flex-none p-4 md:p-6 border-t border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30 flex flex-col md:flex-row justify-between items-center gap-4 z-20">
+                <div className="flex-none p-4 md:p-5 border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-[0_-4px_14px_rgba(15,23,42,0.09)] flex flex-col md:flex-row justify-between items-center gap-3 z-20">
                     <div className="w-full md:w-auto flex justify-between md:justify-start items-center gap-6">
                         <div>
                             <Label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider block mb-1">Costo Estimado</Label>
@@ -305,12 +459,12 @@ export const BookingModal: React.FC<BookingModalProps> = (props) => {
             </Modal>
 
             {/* Sub-Modal: Selector de Catálogo */}
-            <Modal isOpen={isServiceBrowserOpen} onClose={() => setIsServiceBrowserOpen(false)} className="max-w-lg sm:max-w-7xl sm:h-[90svh] p-0 overflow-hidden flex flex-col bg-white dark:bg-gray-900" mobileVariant="fullscreen" showCloseButton={true}>
-                <div className="p-5 border-b border-gray-100 dark:border-gray-800 text-center">
+            <Modal isOpen={isServiceBrowserOpen} onClose={() => setIsServiceBrowserOpen(false)} className="max-w-lg sm:max-w-7xl sm:h-[90svh] p-0 overflow-hidden flex flex-col bg-gray-100 dark:bg-gray-950" mobileVariant="fullscreen" showCloseButton={true}>
+                <div className="flex-none p-4 pr-14 sm:p-5 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-[0_2px_10px_rgba(15,23,42,0.07)] text-left sm:text-center z-10">
                     <Label className="font-bold text-lg dark:text-white">Catálogo de Servicios</Label>
-                    <p className="text-xs text-gray-500 mt-1">Busca y añade servicios al ticket</p>
+                    <p className="text-xs text-gray-500 mt-0.5">Toca los servicios para añadirlos al ticket</p>
                 </div>
-                <div className="flex-1 overflow-y-auto p-4 custom-scrollbar bg-gray-50/30 dark:bg-gray-900/50">
+                <div className="flex-1 min-h-0 overflow-y-auto p-4 custom-scrollbar bg-gray-100 dark:bg-gray-950">
                     <ServiceSelector
                         services={props.services}
                         servicesCategories={props.servicesCategories}
@@ -318,16 +472,14 @@ export const BookingModal: React.FC<BookingModalProps> = (props) => {
                         setSelectedCategory={props.setSelectedCategory}
                         onAddService={(service: any) => {
                             props.onAddService(service);
-                            // Opcional: Cerrar el modal al agregar, o dejarlo abierto para agregar varios.
-                            // setIsServiceBrowserOpen(false); 
                         }}
                         flashCategory={props.flashCategory}
                         appointments={appointments}
                         onRemoveService={handleRemoveInstance}
                     />
                 </div>
-                <div className="p-4 border-t border-gray-100 dark:border-gray-800">
-                    <Button className="w-full py-3" onClick={() => setIsServiceBrowserOpen(false)}>Hecho</Button>
+                <div className="flex-none p-4 border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-[0_-4px_14px_rgba(15,23,42,0.09)] z-10">
+                    <Button className="w-full min-h-12 font-bold" onClick={() => setIsServiceBrowserOpen(false)}>Hecho</Button>
                 </div>
             </Modal>
 
@@ -356,24 +508,50 @@ export const BookingModal: React.FC<BookingModalProps> = (props) => {
             </Modal>
 
             {/* Search Customer */}
-            <Modal isOpen={isSearchModalOpen} onClose={() => setIsSearchModalOpen(false)} className="max-w-sm p-6 rounded-2xl bg-white dark:bg-gray-900">
-                <Label className="text-lg font-bold mb-5 block dark:text-white">Buscar cliente</Label>
-                <ul className="mb-6 overflow-y-auto max-h-[50vh] md:h-75 divide-y divide-gray-100 dark:divide-gray-800 overscroll-contain custom-scrollbar">
-                    {customers.map((cc: any) => (
+            <Modal isOpen={isSearchModalOpen} onClose={() => { setIsSearchModalOpen(false); setCustomerSearch(""); }} className="max-w-md p-5 sm:p-6 rounded-2xl bg-white dark:bg-gray-900">
+                <Label className="text-lg font-bold mb-3 pr-10 block dark:text-white">Buscar cliente</Label>
+                <div className="relative mb-3">
+                    <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                    <input
+                        type="text"
+                        value={customerSearch}
+                        onChange={(e) => setCustomerSearch(e.target.value)}
+                        placeholder="Buscar por nombre o teléfono..."
+                        autoFocus
+                        className="h-11 w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 pl-10 pr-9 text-sm text-gray-800 dark:text-white focus:border-brand-500 focus:bg-white dark:focus:bg-gray-900 focus:outline-hidden"
+                    />
+                    {customerSearch && (
+                        <button
+                            type="button"
+                            onClick={() => setCustomerSearch("")}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-gray-400 hover:text-gray-600"
+                            aria-label="Limpiar búsqueda"
+                        >
+                            <X size={15} />
+                        </button>
+                    )}
+                </div>
+                <ul className="overflow-y-auto max-h-[55vh] divide-y divide-gray-100 dark:divide-gray-800 overscroll-contain custom-scrollbar">
+                    {filteredModalCustomers.map((cc: any) => (
                         <li
                             onClick={() => handleSelectCustomer(cc)}
                             key={cc.id}
-                            className="py-3 px-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 rounded-lg transition-colors group"
+                            className="py-3 px-2.5 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 rounded-lg transition-colors group flex items-center justify-between gap-2"
                         >
-                            <Label color="text-brand-600 dark:text-brand-400 group-hover:text-brand-700 font-bold block">{cc.name}</Label>
-                            <Label color="text-gray-500 text-sm">{cc.phone}</Label>
+                            <span className="truncate text-sm font-bold text-brand-600 dark:text-brand-400 group-hover:text-brand-700">
+                                {cc.name}
+                            </span>
+                            <span className="shrink-0 text-xs font-medium text-gray-500 dark:text-gray-400 tabular-nums">
+                                {cc.phone || "Sin teléfono"}
+                            </span>
                         </li>
                     ))}
-                    {customers.length === 0 && (
-                        <div className="py-6 text-center text-gray-500 text-sm">No hay clientes registrados</div>
+                    {filteredModalCustomers.length === 0 && (
+                        <div className="py-8 text-center text-gray-500 text-sm">
+                            {customers.length === 0 ? "No hay clientes registrados" : "Sin coincidencias"}
+                        </div>
                     )}
                 </ul>
-                <Button variant="outline" className="w-full" onClick={() => setIsSearchModalOpen(false)}>Cerrar</Button>
             </Modal>
         </>
     );

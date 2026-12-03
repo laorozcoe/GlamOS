@@ -65,34 +65,46 @@ export async function POST(req: NextRequest) {
 
     const business = await prisma.business.findUnique({
         where: { id: businessId },
-        select: { mpAccessToken: true, mpWebhookSecret: true, mpAccounts: true },
+        select: {
+            mpAccessToken: true,
+            mpWebhookSecret: true,
+            mpAccounts: true,
+            terminals: { where: { active: true }, select: { mpAccessToken: true } },
+        },
     });
 
-    const accounts = (business?.mpAccounts as any[]) || [];
-    const allSecrets = [business?.mpWebhookSecret, ...accounts.map(a => a.webhookSecret)].filter(Boolean);
+    if (!business) {
+        return NextResponse.json({ error: 'Negocio no encontrado' }, { status: 404 });
+    }
 
-    // Validación de firma (si hay secreto configurado)
-    // Si hay múltiples secretos, validamos contra todos y pasamos si al menos uno coincide
-    if (allSecrets.length > 0) {
-        const xSignature = req.headers.get('x-signature');
-        const xRequestId = req.headers.get('x-request-id');
-        let anyValid = false;
-        
-        for (const secret of allSecrets) {
-            if (isValidSignature({ xSignature, xRequestId, dataId, secret })) {
-                anyValid = true;
-                break;
-            }
+    const accounts = (business.mpAccounts as any[]) || [];
+    const allSecrets = [business.mpWebhookSecret, ...accounts.map(a => a.webhookSecret)].filter(Boolean);
+
+    // Exigir secreto de webhook: sin secreto configurado, cualquiera en internet
+    // podría disparar peticiones hacia MercadoPago usando el token del salón.
+    if (allSecrets.length === 0) {
+        return NextResponse.json(
+            { error: 'Webhook secret no configurado para este negocio' },
+            { status: 401 }
+        );
+    }
+
+    const xSignature = req.headers.get('x-signature');
+    const xRequestId = req.headers.get('x-request-id');
+    let anyValid = false;
+
+    for (const secret of allSecrets) {
+        if (isValidSignature({ xSignature, xRequestId, dataId, secret })) {
+            anyValid = true;
+            break;
         }
-        
-        // Antes la condición era `!anyValid && xSignature`, de modo que una
-        // petición SIN el header x-signature se colaba sin validar nada.
-        if (!anyValid) {
-            return NextResponse.json(
-                { error: xSignature ? 'Firma inválida' : 'Falta la firma x-signature' },
-                { status: 401 }
-            );
-        }
+    }
+
+    if (!anyValid) {
+        return NextResponse.json(
+            { error: xSignature ? 'Firma inválida' : 'Falta la firma x-signature' },
+            { status: 401 }
+        );
     }
 
     // Solo nos interesan los avisos de pago
@@ -100,7 +112,11 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ received: true });
     }
 
-    let tokensToTry = [business?.mpAccessToken, ...accounts.map(a => a.mpAccessToken)].filter(Boolean);
+    let tokensToTry = [
+        business.mpAccessToken,
+        ...accounts.map(a => a.mpAccessToken),
+        ...business.terminals.map(t => t.mpAccessToken),
+    ].filter(Boolean) as string[];
     // Remove duplicates
     tokensToTry = Array.from(new Set(tokensToTry));
 
@@ -112,17 +128,18 @@ export async function POST(req: NextRequest) {
     try {
         let pay: any = null;
         for (const token of tokensToTry) {
-            const payRes = await fetch(`https://api.mercadopago.com/v1/payments/${dataId}`, {
+            const payRes = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(dataId)}`, {
                 headers: { Authorization: `Bearer ${token}` },
                 cache: 'no-store',
+                signal: AbortSignal.timeout(10000),
             });
             if (payRes.ok) {
-                pay = await payRes.json();
-                break;
+                pay = await payRes.json().catch(() => null);
+                if (pay) break;
             }
         }
 
-        if (pay) {
+        if (pay && pay.status === 'approved') {
             const td = pay.transaction_details || {};
             const net = td.net_received_amount ?? null;
             const fee = net != null && pay.transaction_amount != null
