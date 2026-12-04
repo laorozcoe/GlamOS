@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Gift, Phone, RefreshCw, Search, X } from "lucide-react";
+import { Gift, MessageCircle, RefreshCw, Search, Send, X } from "lucide-react";
 import { toast } from "react-toastify";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 
 import DataTable, { type Column } from "@/components/ui/table/DataTable";
 import Badge from "../ui/badge/Badge";
@@ -53,10 +54,23 @@ interface CustomerTableProps {
 }
 
 /** Número limpio para el enlace de WhatsApp: antepone prefijo MX (52) si son 10 dígitos. */
-const waHref = (phone: string) => {
+const waHref = (phone: string, text?: string) => {
     const digits = phone.replace(/\D/g, "");
     const normalized = digits.length === 10 ? `52${digits}` : digits;
-    return `https://wa.me/${normalized}`;
+    return text
+        ? `https://wa.me/${normalized}?text=${encodeURIComponent(text)}`
+        : `https://wa.me/${normalized}`;
+};
+
+const formatDateMx = (input: string | Date) => {
+    const d = new Date(input);
+    if (isNaN(d.getTime())) return "-";
+    return d.toLocaleDateString("es-MX", {
+        timeZone: "America/Mexico_City",
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+    });
 };
 
 export default function CustomerTable({ customers, employees }: CustomerTableProps) {
@@ -65,6 +79,26 @@ export default function CustomerTable({ customers, employees }: CustomerTablePro
 
     const handleRefresh = () => {
         router.refresh();
+    };
+
+    usePullToRefresh(handleRefresh);
+
+    const [origin, setOrigin] = useState("");
+    useEffect(() => {
+        setOrigin(window.location.origin);
+    }, []);
+
+    const buildCardWaHref = (customer: Client) => {
+        const cardUrl = `${origin}/c/${customer.publicToken}`;
+        const salonName = business?.name || "nuestro salón";
+        const goal = (business as any)?.loyaltyStampsGoal ?? 5;
+        const pts = customer.loyaltyPoints?.[0]?.points ?? 0;
+        const firstName = (customer.name || "").trim().split(/\s+/)[0] || "";
+        const greeting = firstName ? `¡Hola ${firstName}!` : "¡Hola!";
+        const msg = `${greeting} ✨ Aquí tienes tu tarjeta de sellos de *${salonName}* (${pts}/${goal} sellos). Consúltala o agenda tu próxima cita aquí:\n${cardUrl}`;
+        return customer.phone
+            ? waHref(customer.phone, msg)
+            : `https://wa.me/?text=${encodeURIComponent(msg)}`;
     };
 
     const initialClient: Client = {
@@ -181,9 +215,8 @@ export default function CustomerTable({ customers, employees }: CustomerTablePro
         },
         {
             key: "contacto",
-            header: "Contacto",
-            // En tarjeta el teléfono se muestra como botón de WhatsApp a lo
-            // ancho, en cardFooter: más cómodo de tocar que una insignia.
+            header: "WhatsApp",
+            // En tarjeta se muestra como botón compacto de solo ícono en cardFooter.
             hideOnCard: true,
             cell: (customer) =>
                 customer.phone ? (
@@ -192,10 +225,11 @@ export default function CustomerTable({ customers, employees }: CustomerTablePro
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={(e) => e.stopPropagation()}
+                        title={`WhatsApp: ${customer.phone}`}
+                        aria-label={`Enviar WhatsApp a ${customer.name}`}
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-400 transition-colors"
                     >
-                        <Badge size="sm" color="success">
-                            {customer.phone}
-                        </Badge>
+                        <MessageCircle size={17} />
                     </a>
                 ) : (
                     <Badge size="sm" color="light">N/A</Badge>
@@ -222,17 +256,33 @@ export default function CustomerTable({ customers, employees }: CustomerTablePro
                             <Gift size={12} />
                             {pts}/{goal}
                         </span>
+                        {/* Botón compartido solo en vista tabla (en móvil vive en cardFooter para no duplicarlo) */}
                         {customer.publicToken && (
-                            <a
-                                href={`/c/${customer.publicToken}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                                className="rounded-lg border border-gray-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
-                                title="Ver tarjeta de lealtad"
-                            >
-                                Tarjeta
-                            </a>
+                            <div className="hidden @3xl:inline-flex items-stretch overflow-hidden rounded-lg border border-brand-200 bg-white dark:border-brand-800/60 dark:bg-gray-900">
+                                <a
+                                    href={`/c/${customer.publicToken}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-950/40"
+                                    title="Ver tarjeta de lealtad"
+                                >
+                                    <Gift size={12} />
+                                    <span>Tarjeta</span>
+                                </a>
+                                <span className="w-px bg-brand-200 dark:bg-brand-800/60" />
+                                <a
+                                    href={buildCardWaHref(customer)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="inline-flex items-center justify-center px-2 py-1 text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+                                    title="Enviar tarjeta por WhatsApp"
+                                    aria-label={`Enviar tarjeta de ${customer.name} por WhatsApp`}
+                                >
+                                    <Send size={12} />
+                                </a>
+                            </div>
                         )}
                     </div>
                 );
@@ -241,7 +291,7 @@ export default function CustomerTable({ customers, employees }: CustomerTablePro
         {
             key: "registro",
             header: "Registro",
-            cell: (customer) => new Date(customer.createdAt).toLocaleDateString("es-MX"),
+            cell: (customer) => formatDateMx(customer.createdAt),
         },
     ];
 
@@ -313,34 +363,54 @@ export default function CustomerTable({ customers, employees }: CustomerTablePro
                 onRowClick={handleEditClient}
                 empty={searchQuery ? "No hay clientes que coincidan con tu búsqueda." : "Todavía no hay clientes registrados."}
                 cardFooter={(customer) => (
-                    <div className="flex gap-2 w-full">
-                        {customer.phone ? (
+                    <div className="flex items-center gap-2 w-full">
+                        {/* Botón compacto de WhatsApp (solo ícono, sin número) */}
+                        {customer.phone && (
                             <a
                                 href={waHref(customer.phone)}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 onClick={(e) => e.stopPropagation()}
-                                className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-green-200 bg-green-50 px-2 text-sm font-medium text-green-700 hover:bg-green-100 dark:border-green-800 dark:bg-green-900/25 dark:text-green-300"
+                                title={`WhatsApp: ${customer.phone}`}
+                                aria-label={`Enviar WhatsApp a ${customer.name}`}
+                                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100 active:scale-95 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-400 transition-all"
                             >
-                                <Phone size={15} />
-                                <span className="truncate">{customer.phone}</span>
+                                <MessageCircle size={19} />
                             </a>
-                        ) : (
-                            <div className="flex h-11 flex-1 items-center justify-center rounded-lg border border-gray-100 bg-gray-50 text-xs text-gray-400 dark:border-white/5 dark:bg-white/3">
-                                Sin teléfono
-                            </div>
                         )}
-                        {customer.publicToken && (
-                            <a
-                                href={`/c/${customer.publicToken}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                                className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 px-3.5 text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-800/60 dark:bg-brand-900/25 dark:text-brand-300"
-                            >
-                                <Gift size={15} />
-                                <span>Tarjeta</span>
-                            </a>
+
+                        {/* Botón compartido de Tarjeta: izquierda ver tarjeta | derecha enviar por WhatsApp */}
+                        {customer.publicToken ? (
+                            <div className="flex h-11 flex-1 items-stretch overflow-hidden rounded-xl border border-brand-200 bg-brand-50/70 dark:border-brand-800/60 dark:bg-brand-950/25">
+                                <a
+                                    href={`/c/${customer.publicToken}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="flex flex-1 items-center justify-center gap-1.5 px-3 text-sm font-semibold text-brand-700 hover:bg-brand-100/70 active:bg-brand-100 dark:text-brand-300 dark:hover:bg-brand-900/40 transition-colors"
+                                >
+                                    <Gift size={15} />
+                                    <span>Ver tarjeta</span>
+                                </a>
+                                <span className="w-px bg-brand-200 dark:bg-brand-800/60" />
+                                <a
+                                    href={buildCardWaHref(customer)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="flex flex-1 items-center justify-center gap-1.5 bg-emerald-50/80 px-3 text-sm font-semibold text-emerald-700 hover:bg-emerald-100 active:bg-emerald-200/70 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-900/40 transition-colors"
+                                    title="Enviar tarjeta por WhatsApp"
+                                >
+                                    <Send size={14} />
+                                    <span>Enviar</span>
+                                </a>
+                            </div>
+                        ) : (
+                            !customer.phone && (
+                                <div className="flex h-11 flex-1 items-center justify-center rounded-xl border border-gray-100 bg-gray-50 text-xs text-gray-400 dark:border-white/5 dark:bg-white/3">
+                                    Sin teléfono ni tarjeta
+                                </div>
+                            )
                         )}
                     </div>
                 )}
