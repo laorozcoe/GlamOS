@@ -211,6 +211,7 @@ export async function updateBusinessSettings(data: any) {
     name, phone, email, address, mpAccessToken, mpStoreId, mpWebhookSecret, mpAccounts,
     openHour, closeHour, weekStartDay, lateToleranceMinutes, askDepositOnBooking, productRevenuePool,
     publicBookingMode, publicBookingDepositType, publicBookingDepositValue, publicBookingNote,
+    loyaltyEnabled, loyaltyStampsGoal, loyaltyRewardTitle, loyaltyRewardType, loyaltyRewardValue,
   } = data;
 
   const validPool = productRevenuePool === "SELLER" ? "SELLER" : "SHARED_POOL";
@@ -226,6 +227,21 @@ export async function updateBusinessSettings(data: any) {
   const cleanNote =
     typeof publicBookingNote === "string"
       ? publicBookingNote.trim().slice(0, 400) || null
+      : undefined;
+
+  const validRewardTypes = ["PERCENTAGE", "FIXED", "COURTESY"] as const;
+  const rewardType = validRewardTypes.includes(loyaltyRewardType)
+    ? loyaltyRewardType
+    : undefined;
+  const rawGoal = Number(loyaltyStampsGoal);
+  const stampsGoal = Number.isFinite(rawGoal) ? Math.min(20, Math.max(2, Math.round(rawGoal))) : undefined;
+  const rawRewardVal = Number(loyaltyRewardValue);
+  const rewardVal = Number.isFinite(rawRewardVal) && rawRewardVal > 0
+    ? (rewardType === "PERCENTAGE" ? Math.min(100, rawRewardVal) : rawRewardVal)
+    : undefined;
+  const cleanRewardTitle =
+    typeof loyaltyRewardTitle === "string"
+      ? loyaltyRewardTitle.trim().slice(0, 140) || "15% de descuento en tu siguiente visita"
       : undefined;
 
   const updated = await prisma.business.update({
@@ -251,6 +267,11 @@ export async function updateBusinessSettings(data: any) {
       ...(publicBookingDepositType !== undefined ? { publicBookingDepositType: depositType } : {}),
       ...(publicBookingDepositValue !== undefined ? { publicBookingDepositValue: depositVal } : {}),
       ...(cleanNote !== undefined ? { publicBookingNote: cleanNote } : {}),
+      ...(loyaltyEnabled !== undefined ? { loyaltyEnabled: Boolean(loyaltyEnabled) } : {}),
+      ...(stampsGoal !== undefined ? { loyaltyStampsGoal: stampsGoal } : {}),
+      ...(cleanRewardTitle !== undefined ? { loyaltyRewardTitle: cleanRewardTitle } : {}),
+      ...(rewardType !== undefined ? { loyaltyRewardType: rewardType } : {}),
+      ...(rewardVal !== undefined ? { loyaltyRewardValue: rewardVal } : {}),
     },
     select: {
       id: true,
@@ -269,6 +290,11 @@ export async function updateBusinessSettings(data: any) {
       publicBookingDepositType: true,
       publicBookingDepositValue: true,
       publicBookingNote: true,
+      loyaltyEnabled: true,
+      loyaltyStampsGoal: true,
+      loyaltyRewardTitle: true,
+      loyaltyRewardType: true,
+      loyaltyRewardValue: true,
     },
   });
 

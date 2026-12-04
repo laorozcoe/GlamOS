@@ -59,6 +59,12 @@ model Business {
   publicBookingDepositValue Float             @default(100)
   /// Nota breve o política visible en la pantalla pública /agendar.
   publicBookingNote         String?
+  /// Programa de tarjeta de sellos y perfil de lealtad (/c/<token>).
+  loyaltyEnabled            Boolean           @default(true)
+  loyaltyStampsGoal         Int               @default(5)
+  loyaltyRewardTitle        String            @default("15% de descuento en tu siguiente visita")
+  loyaltyRewardType         String            @default("PERCENTAGE")
+  loyaltyRewardValue        Float             @default(15)
   themeColors       Json?    // CSS custom property overrides: { "--color-brand-500": "#66bb6a", ... }
 
   // 💳 Configuración Mercado Pago
@@ -289,6 +295,8 @@ model Client {
   countryCode String   @default("MX") @db.VarChar(2)
   email       String?
   notes       String?
+  /// Token único sin contraseña para el perfil de lealtad (/c/<token>).
+  publicToken String?  @unique
   createdAt   DateTime @default(now())
   employeeId  String?
   active      Boolean  @default(true) // <-- NUEVO
@@ -299,6 +307,7 @@ model Client {
   reviews       Review[]
   loyaltyPoints LoyaltyPoint[]
   sales         Sale[]
+  coupons       Coupon[]
   retouchContacts RetouchContact[]
 
   @@unique([businessId, phone])
@@ -654,11 +663,13 @@ model Review {
 //////////////////////
 
 model LoyaltyPoint {
-  id         String   @id @default(uuid())
-  businessId String
-  clientId   String
-  points     Int      @default(0)
-  updatedAt  DateTime @updatedAt
+  id            String   @id @default(uuid())
+  businessId    String
+  clientId      String
+  points        Int      @default(0)
+  totalStamps   Int      @default(0)
+  rewardsEarned Int      @default(0)
+  updatedAt     DateTime @updatedAt
 
   business Business @relation(fields: [businessId], references: [id])
   client   Client   @relation(fields: [clientId], references: [id])
@@ -779,12 +790,16 @@ model Coupon {
   active      Boolean         @default(true)
   createdAt   DateTime        @default(now())
   couponKind  String          @default("GENERIC") // "GENERIC" | "FOLIADO"
+  /// Clienta dueña de este cupón cuando fue emitido automáticamente por tarjeta de sellos.
+  clientId    String?
 
   business    Business        @relation(fields: [businessId], references: [id])
+  client      Client?         @relation(fields: [clientId], references: [id], onDelete: SetNull)
   sales       Sale[]
   tokens      CouponToken[]
 
   @@unique([businessId, code])
+  @@index([businessId, clientId])
 }
 
 model CouponToken {

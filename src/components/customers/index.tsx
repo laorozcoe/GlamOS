@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Phone, RefreshCw, Search, X } from "lucide-react";
+import { Gift, Phone, RefreshCw, Search, X } from "lucide-react";
 import { toast } from "react-toastify";
 
 import DataTable, { type Column } from "@/components/ui/table/DataTable";
@@ -22,8 +22,10 @@ interface Client {
     phone: string | null;
     email: string | null;
     notes: string | null;
+    publicToken?: string | null;
     createdAt: string | Date;
     employee?: { user?: { name?: string } } | null;
+    loyaltyPoints?: { points: number; totalStamps: number; rewardsEarned: number }[];
 }
 
 /**
@@ -209,6 +211,34 @@ export default function CustomerTable({ customers, employees }: CustomerTablePro
             ),
         },
         {
+            key: "sellos",
+            header: "Lealtad",
+            cell: (customer) => {
+                const goal = (business as any)?.loyaltyStampsGoal ?? 5;
+                const pts = customer.loyaltyPoints?.[0]?.points ?? 0;
+                return (
+                    <div className="flex items-center gap-2">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-bold text-brand-700 dark:bg-brand-900/30 dark:text-brand-300">
+                            <Gift size={12} />
+                            {pts}/{goal}
+                        </span>
+                        {customer.publicToken && (
+                            <a
+                                href={`/c/${customer.publicToken}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="rounded-lg border border-gray-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+                                title="Ver tarjeta de lealtad"
+                            >
+                                Tarjeta
+                            </a>
+                        )}
+                    </div>
+                );
+            },
+        },
+        {
             key: "registro",
             header: "Registro",
             cell: (customer) => new Date(customer.createdAt).toLocaleDateString("es-MX"),
@@ -282,24 +312,38 @@ export default function CustomerTable({ customers, employees }: CustomerTablePro
                 rowKey={(customer) => customer.id}
                 onRowClick={handleEditClient}
                 empty={searchQuery ? "No hay clientes que coincidan con tu búsqueda." : "Todavía no hay clientes registrados."}
-                cardFooter={(customer) =>
-                    customer.phone ? (
-                        <a
-                            href={waHref(customer.phone)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-green-200 bg-green-50 font-medium text-green-700 hover:bg-green-100 dark:border-green-800 dark:bg-green-900/25 dark:text-green-300"
-                        >
-                            <Phone size={16} />
-                            <span>WhatsApp ({customer.phone})</span>
-                        </a>
-                    ) : (
-                        <div className="flex h-11 w-full items-center justify-center rounded-lg border border-gray-100 bg-gray-50 text-sm text-gray-400 dark:border-white/5 dark:bg-white/3">
-                            Sin teléfono
-                        </div>
-                    )
-                }
+                cardFooter={(customer) => (
+                    <div className="flex gap-2 w-full">
+                        {customer.phone ? (
+                            <a
+                                href={waHref(customer.phone)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-green-200 bg-green-50 px-2 text-sm font-medium text-green-700 hover:bg-green-100 dark:border-green-800 dark:bg-green-900/25 dark:text-green-300"
+                            >
+                                <Phone size={15} />
+                                <span className="truncate">{customer.phone}</span>
+                            </a>
+                        ) : (
+                            <div className="flex h-11 flex-1 items-center justify-center rounded-lg border border-gray-100 bg-gray-50 text-xs text-gray-400 dark:border-white/5 dark:bg-white/3">
+                                Sin teléfono
+                            </div>
+                        )}
+                        {customer.publicToken && (
+                            <a
+                                href={`/c/${customer.publicToken}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 px-3.5 text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-800/60 dark:bg-brand-900/25 dark:text-brand-300"
+                            >
+                                <Gift size={15} />
+                                <span>Tarjeta</span>
+                            </a>
+                        )}
+                    </div>
+                )}
             />
 
             {/* Modal */}

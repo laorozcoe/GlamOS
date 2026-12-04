@@ -48,6 +48,14 @@ export const SaleDetailsModal: React.FC<SaleDetailsModalProps> = ({
                 ? "MÚLTIPLE"
                 : completedPayment?.method || null;
 
+        const loyaltyToken = canViewClientData
+            ? (sale?.client?.publicToken || event.client?.publicToken || null)
+            : null;
+        const loyaltyUrl =
+            loyaltyToken && typeof window !== "undefined"
+                ? `${window.location.origin}/c/${loyaltyToken}`
+                : null;
+
         const msg = buildDigitalTicketMessage({
             businessName: business?.name || "GlamOS",
             folio: sale?.folio || null,
@@ -59,6 +67,7 @@ export const SaleDetailsModal: React.FC<SaleDetailsModalProps> = ({
             discount: sale?.discount ?? null,
             total: Number(sale?.total ?? totalAmount ?? 0),
             paymentMethod,
+            loyaltyUrl,
         });
         const phone = canViewClientData ? (guestPhone || event.client?.phone || null) : null;
         const url = buildWhatsAppUrl(phone, msg, business?.countryCode || "MX");

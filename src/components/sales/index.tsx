@@ -131,6 +131,12 @@ export default function SalesTable({ sales }: any) {
         const phone = sale.client?.phone || sale.appointment?.guestPhone || null;
         const cc = sale.client?.countryCode || sale.appointment?.countryCode || business?.countryCode || "MX";
 
+        const loyaltyToken = sale.client?.publicToken || null;
+        const loyaltyUrl =
+            loyaltyToken && typeof window !== "undefined"
+                ? `${window.location.origin}/c/${loyaltyToken}`
+                : null;
+
         const msg = buildDigitalTicketMessage({
             businessName: business?.name || "GlamOS",
             folio: sale.folio || sale.id?.slice(-6) || null,
@@ -142,6 +148,7 @@ export default function SalesTable({ sales }: any) {
             discount: sale.discount ?? null,
             total: Number(sale.total ?? totalFallback),
             paymentMethod,
+            loyaltyUrl,
         });
         const url = buildWhatsAppUrl(phone, msg, cc);
         window.open(url, "_blank", "noopener,noreferrer");

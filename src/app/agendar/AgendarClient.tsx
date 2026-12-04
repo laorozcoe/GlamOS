@@ -141,6 +141,10 @@ export default function AgendarClient({
     if (empParam && employees.some((e) => e.id === empParam)) {
       setSelectedEmployeeId(empParam);
     }
+    const nameParam = sp.get("name");
+    const phoneParam = sp.get("phone");
+    if (nameParam) setClientName(nameParam.slice(0, 80));
+    if (phoneParam) setClientPhone(phoneParam.slice(0, 20));
 
     const pago = sp.get("pago");
     const cita = sp.get("cita");

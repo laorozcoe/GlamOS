@@ -3,6 +3,7 @@
 import prisma from '@/lib/prisma2'
 import { revalidatePath } from "next/cache";
 import { assertBusinessId, requireSession } from '@/lib/session';
+import { awardLoyaltyStampForSale, generateClientPublicToken } from '@/lib/loyalty';
 
 /**
  * Permisos finos de una membresía EMPLOYEE leídos en el servidor.
@@ -423,6 +424,7 @@ export async function createClientPrisma(businessId, name, phone, email, notes, 
             email,
             notes,
             employeeId: employeeId || null,
+            publicToken: generateClientPublicToken(),
         },
     });
 }
@@ -446,6 +448,10 @@ export async function getClientPrisma(businessId, phone) {
                         },
                     },
                 },
+            },
+            loyaltyPoints: {
+                where: { businessId },
+                select: { points: true, totalStamps: true, rewardsEarned: true },
             },
         },
     });
@@ -471,6 +477,10 @@ export async function getClientsPrisma(businessId) {
                         },
                     },
                 },
+            },
+            loyaltyPoints: {
+                where: { businessId },
+                select: { points: true, totalStamps: true, rewardsEarned: true },
             },
         },
     });
@@ -735,7 +745,13 @@ export const createSalePrisma = async (data) => {
             timeout: 30000,
         });
 
-        return { success: true, sale: result };
+        const loyalty = await awardLoyaltyStampForSale({
+            businessId,
+            clientId,
+            appointmentId,
+        });
+
+        return { success: true, sale: result, loyalty };
     } catch (error) {
         console.error("Error en la transacción de venta:", error);
         return { success: false, error: error.message };
@@ -760,7 +776,7 @@ export async function getSalesPrisma(businessId) {
                 },
             },
             items: true,
-            client: { select: { id: true, name: true, phone: true, countryCode: true } },
+            client: { select: { id: true, name: true, phone: true, countryCode: true, publicToken: true } },
             appointment: { select: { id: true, guestName: true, guestPhone: true, countryCode: true } },
             coupon: { select: { id: true, code: true, name: true, category: true } },
             payments: { where: { active: true } },
@@ -798,7 +814,7 @@ export async function getSaleByAppointmentPrisma(businessId, appointmentId) {
         },
         include: {
             items: true,
-            client: { select: { id: true, name: true, phone: true, countryCode: true } },
+            client: { select: { id: true, name: true, phone: true, countryCode: true, publicToken: true } },
             appointment: { select: { id: true, guestName: true, guestPhone: true, countryCode: true } },
             coupon: { select: { id: true, code: true, name: true, category: true } },
             payments: { where: { active: true } },

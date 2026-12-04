@@ -5,7 +5,7 @@ import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { getBusinessSettings, updateBusinessSettings, savePaymentTerminals, updateThemeColors, listMpDevices, changeMpDeviceMode, simulateDemoData } from "./actions";
-import { Save, Plus, Trash2, CheckCircle2, ShieldCheck, Store, Clock, Palette, RefreshCw, Wifi, AlertTriangle, Loader2, QrCode, Copy, ExternalLink, Download, Share2 } from "lucide-react";
+import { Save, Plus, Trash2, CheckCircle2, ShieldCheck, Store, Clock, Palette, RefreshCw, Wifi, AlertTriangle, Loader2, QrCode, Copy, ExternalLink, Download, Share2, Gift } from "lucide-react";
 import QRCode from "qrcode";
 import { toast } from "react-toastify";
 import { useBusiness } from "@/context/BusinessContext";
@@ -109,6 +109,11 @@ export default function SettingsClient() {
     publicBookingDepositType: "FIXED",
     publicBookingDepositValue: 100,
     publicBookingNote: "",
+    loyaltyEnabled: true,
+    loyaltyStampsGoal: 5,
+    loyaltyRewardTitle: "15% de descuento en tu siguiente visita",
+    loyaltyRewardType: "PERCENTAGE",
+    loyaltyRewardValue: 15,
   });
   const [businessId, setBusinessId] = useState("");
   const [employees, setEmployees] = useState<{ id: string; name: string; bookable?: boolean; compensationType: string }[]>([]);
@@ -182,6 +187,11 @@ export default function SettingsClient() {
           publicBookingDepositType: (data as any).publicBookingDepositType || "FIXED",
           publicBookingDepositValue: (data as any).publicBookingDepositValue ?? 100,
           publicBookingNote: (data as any).publicBookingNote || "",
+          loyaltyEnabled: (data as any).loyaltyEnabled ?? true,
+          loyaltyStampsGoal: (data as any).loyaltyStampsGoal ?? 5,
+          loyaltyRewardTitle: (data as any).loyaltyRewardTitle || "15% de descuento en tu siguiente visita",
+          loyaltyRewardType: (data as any).loyaltyRewardType || "PERCENTAGE",
+          loyaltyRewardValue: (data as any).loyaltyRewardValue ?? 15,
         });
         setBusinessId(data.id || "");
         setTerminals(data.terminals || []);
@@ -770,6 +780,112 @@ export default function SettingsClient() {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* SECCION 1.75: TARJETA DE SELLOS Y LEALTAD */}
+      <section>
+        <div className="flex items-center gap-2 mb-4 text-brand-600 dark:text-brand-400">
+          <Gift className="w-6 h-6" />
+          <h2 className="text-xl font-bold">Tarjeta de Sellos y Lealtad</h2>
+        </div>
+        <p className="text-sm text-gray-500 dark:text-gray-400 mb-5">
+          Premia automáticamente a tus clientas frecuentes. Cada visita cobrada suma 1 sello y al completar la meta se crea un cupón real canjeable en caja, visible en su enlace personal sin contraseña (<code>/c/&lt;token&gt;</code>).
+        </p>
+
+        <div className="bg-gray-50 dark:bg-white/[0.02] p-5 sm:p-6 rounded-2xl border border-gray-100 dark:border-white/5 space-y-4">
+          <label className="flex items-start gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={formData.loyaltyEnabled}
+              onChange={(e) =>
+                setFormData((prev) => ({ ...prev, loyaltyEnabled: e.target.checked }))
+              }
+              className="mt-0.5 size-4 rounded text-brand-500 focus:ring-brand-500"
+            />
+            <span>
+              <span className="block text-sm font-bold text-gray-900 dark:text-white">
+                Activar tarjeta de sellos automática
+              </span>
+              <span className="block text-xs text-gray-500 dark:text-gray-400">
+                Suma 1 sello al cobrar cada cita ligada a una clienta y muestra su avance en su tarjeta digital.
+              </span>
+            </span>
+          </label>
+
+          {formData.loyaltyEnabled && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-gray-200/70 dark:border-white/10">
+              <div>
+                <Label className="mb-1 block text-xs font-medium text-gray-500">
+                  Sellos para ganar premio
+                </Label>
+                <Input
+                  type="number"
+                  name="loyaltyStampsGoal"
+                  min="2"
+                  max="20"
+                  value={formData.loyaltyStampsGoal}
+                  onChange={handleBaseChange}
+                  className="h-10 text-sm"
+                />
+                <p className="text-[11px] text-gray-400 mt-1">Ej. 5 o 6 visitas</p>
+              </div>
+
+              <div>
+                <Label className="mb-1 block text-xs font-medium text-gray-500">
+                  Tipo de premio automático
+                </Label>
+                <select
+                  name="loyaltyRewardType"
+                  value={formData.loyaltyRewardType}
+                  onChange={handleBaseChange}
+                  className="w-full text-sm h-10 rounded-lg border px-3 py-2 bg-white text-gray-800 border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                >
+                  <option value="PERCENTAGE">Descuento en porcentaje (%)</option>
+                  <option value="FIXED">Descuento fijo ($ MXN)</option>
+                  <option value="COURTESY">Cortesía / servicio gratis</option>
+                </select>
+              </div>
+
+              {formData.loyaltyRewardType !== "COURTESY" && (
+                <div>
+                  <Label className="mb-1 block text-xs font-medium text-gray-500">
+                    {formData.loyaltyRewardType === "PERCENTAGE" ? "Porcentaje (%)" : "Monto fijo ($)"}
+                  </Label>
+                  <Input
+                    type="number"
+                    name="loyaltyRewardValue"
+                    min="1"
+                    max={formData.loyaltyRewardType === "PERCENTAGE" ? "100" : "50000"}
+                    value={formData.loyaltyRewardValue}
+                    onChange={handleBaseChange}
+                    className="h-10 text-sm"
+                  />
+                </div>
+              )}
+
+              <div className="md:col-span-3">
+                <Label className="mb-1 block text-xs font-medium text-gray-500">
+                  Texto del premio que verá la clienta en su tarjeta
+                </Label>
+                <Input
+                  type="text"
+                  name="loyaltyRewardTitle"
+                  maxLength={140}
+                  value={formData.loyaltyRewardTitle}
+                  onChange={handleBaseChange}
+                  placeholder="Ej. 15% de descuento en tu siguiente visita"
+                  className="h-10 text-sm"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end">
+            <Button onClick={handleSaveBase} disabled={savingBase}>
+              {savingBase ? "Guardando..." : <><Save className="w-4 h-4 mr-2" /> Guardar Programa de Lealtad</>}
+            </Button>
           </div>
         </div>
       </section>

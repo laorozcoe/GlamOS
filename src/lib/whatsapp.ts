@@ -94,6 +94,7 @@ export interface DigitalTicketParams {
   discount?: number | null;
   total: number;
   paymentMethod?: string | null;
+  loyaltyUrl?: string | null;
 }
 
 const METHOD_NAMES: Record<string, string> = {
@@ -141,6 +142,10 @@ export function buildDigitalTicketMessage(params: DigitalTicketParams): string {
     lines.push(`Método de pago: ${label}`);
   }
   lines.push("");
+  if (params.loyaltyUrl) {
+    lines.push(`🎁 Consulta tus sellos, premios y próximas citas aquí:\n${params.loyaltyUrl}`);
+    lines.push("");
+  }
   lines.push("¡Gracias por tu preferencia! ✨");
 
   return lines.join("\n");

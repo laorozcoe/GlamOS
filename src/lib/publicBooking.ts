@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma2";
 import { horarioDelDia, normalizarHorario } from "@/lib/horario";
 import { avisarAAdmins, crearAvisos } from "@/lib/avisos";
 import { normalizeWhatsAppPhone } from "@/lib/whatsapp";
+import { awardLoyaltyStampForSale, generateClientPublicToken } from "@/lib/loyalty";
 
 const SIMULATE = process.env.MP_SIMULATE === "true";
 
@@ -454,6 +455,7 @@ export async function createPublicBooking(params: {
         phone: storedPhone,
         countryCode: business.countryCode || "MX",
         employeeId: assignedEmployee.id,
+        publicToken: generateClientPublicToken(),
       },
       select: { id: true, name: true },
     });
@@ -723,6 +725,14 @@ export async function confirmPublicBookingPayment(params: {
     sourceType: "PUBLIC_BOOKING_PAID",
     sourceId: appt.id,
   }).catch(() => {});
+
+  if (fullyPaid) {
+    await awardLoyaltyStampForSale({
+      businessId: params.businessId,
+      clientId: appt.clientId,
+      appointmentId: appt.id,
+    });
+  }
 
   return sale.id;
 }
