@@ -8,7 +8,7 @@ import { getBusiness } from "@/lib/getBusiness";
 // - /seed salio de aqui: monta funciones de bootstrap (crear negocio y
 //   usuarios) y estaba abierta a cualquiera.
 // - "testPrint" no llevaba "/" inicial, asi que nunca hacia match.
-const publicRoutes = ["/api/auth", "/api/mp/webhook", "/api/public", "/agendar", "/c", "/not-found", "/error-404"]
+const publicRoutes = ["/api/auth", "/api/mp/webhook", "/api/wa/webhook", "/api/cron/whatsapp", "/api/public", "/agendar", "/c", "/not-found", "/error-404"]
 
 // 🏢 obtener slug del negocio desde subdominio
 function getBusinessSlug(req: NextRequest) {

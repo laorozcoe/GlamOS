@@ -3,6 +3,7 @@
 import prisma from "@/lib/prisma2";
 import { requireSession } from "@/lib/session";
 import { normalizeWhatsAppPhone } from "@/lib/whatsapp";
+import { sendWhatsAppCloudMessage } from "@/lib/whatsappCloud";
 import { revalidatePath } from "next/cache";
 
 export interface RetouchItem {
@@ -31,6 +32,7 @@ export interface RetoquesPayload {
   businessName: string;
   countryCode: string;
   publicBookingEnabled: boolean;
+  whatsappMode: "ASSISTED" | "GLAMOS_MANAGED" | "OWN_WABA";
   configuredServicesCount: number;
   employees: { id: string; name: string }[];
   pendientes: RetouchItem[];
@@ -79,6 +81,7 @@ export async function getRetoquesData(): Promise<RetoquesPayload> {
   const businessName = session.business.name || "Tu salón";
   const countryCode = session.business.countryCode || "MX";
   const publicBookingEnabled = session.business.publicBookingMode !== "DISABLED";
+  const whatsappMode = session.business.whatsappMode || "ASSISTED";
   const employeeList = employees.map((e) => ({
     id: e.id,
     name: `${e.user.name} ${e.user.lastName || ""}`.trim(),
@@ -90,6 +93,7 @@ export async function getRetoquesData(): Promise<RetoquesPayload> {
       businessName,
       countryCode,
       publicBookingEnabled,
+      whatsappMode,
       configuredServicesCount: retouchServices.length,
       employees: [],
       pendientes: [],
@@ -104,6 +108,7 @@ export async function getRetoquesData(): Promise<RetoquesPayload> {
       businessName,
       countryCode,
       publicBookingEnabled,
+      whatsappMode,
       configuredServicesCount: 0,
       employees: me?.role === "EMPLOYEE" ? employeeList.filter((e) => e.id === me.id) : employeeList,
       pendientes: [],
@@ -300,6 +305,7 @@ export async function getRetoquesData(): Promise<RetoquesPayload> {
     businessName,
     countryCode,
     publicBookingEnabled,
+    whatsappMode,
     configuredServicesCount: retouchServices.length,
     employees: me?.role === "EMPLOYEE" ? employeeList.filter((e) => e.id === me.id) : employeeList,
     pendientes,
@@ -362,4 +368,70 @@ export async function deshacerContactoRetoque(contactId: string) {
   });
   revalidatePath("/retoques");
   return { ok: true };
+}
+
+export async function enviarRetoquePorApi(input: {
+  clientId?: string | null;
+  phone: string;
+  countryCode?: string | null;
+  saleId: string;
+  serviceId: string;
+  serviceName: string;
+  message: string;
+  clientName?: string;
+  daysSince?: number;
+}) {
+  const session = await requireSession();
+  const me = await prisma.employee.findUnique({
+    where: { id: session.employeeId },
+    select: { id: true, role: true, canViewClientData: true },
+  });
+  if (me?.role === "EMPLOYEE" && !me.canViewClientData) {
+    throw new Error("No tienes permiso para contactar clientas.");
+  }
+
+  const sale = await prisma.sale.findFirst({
+    where: { id: input.saleId, businessId: session.business.id },
+    select: { id: true },
+  });
+  if (!sale) {
+    throw new Error("La venta no pertenece a este salón.");
+  }
+
+  const res = await sendWhatsAppCloudMessage({
+    businessId: session.business.id,
+    toPhone: input.phone,
+    countryCode: input.countryCode || session.business.countryCode,
+    kind: "RETOUCH",
+    clientId: input.clientId || null,
+    textBody: input.message,
+    templateName: session.business.waTemplateRetouchName || null,
+    templateLang: session.business.waTemplateLang || "es_MX",
+    templateParams: [
+      (input.clientName || "Clienta").split(/\s+/)[0],
+      session.business.name,
+      input.serviceName || "tu servicio",
+      String(input.daysSince ?? 15),
+    ],
+  });
+
+  if (!res.ok) {
+    return { ok: false, error: res.error || "No se pudo enviar por WhatsApp API." };
+  }
+
+  await prisma.retouchContact.create({
+    data: {
+      businessId: session.business.id,
+      clientId: input.clientId || null,
+      phone: input.phone,
+      saleId: input.saleId,
+      serviceId: input.serviceId,
+      serviceName: (input.serviceName || "Servicio").slice(0, 120),
+      status: "SENT",
+      contactedByEmployeeId: session.employeeId,
+    },
+  });
+
+  revalidatePath("/retoques");
+  return { ok: true, simulated: Boolean(res.simulated) };
 }

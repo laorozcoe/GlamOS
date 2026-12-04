@@ -3,6 +3,7 @@
 import prisma from "@/lib/prisma2";
 import { requireBusiness, requireSession } from "@/lib/session";
 import { isDemoBusiness } from "@/lib/demo";
+import { isGlamosCentralConfigured, sendWhatsAppCloudMessage } from "@/lib/whatsappCloud";
 import { revalidatePath, unstable_noStore as noStore } from "next/cache";
 
 const SIMULATE = process.env.MP_SIMULATE === "true";
@@ -151,7 +152,7 @@ export async function getBusinessSettings() {
   const businessCtx = await requireBusiness(["ADMIN"]);
   if (!businessCtx) throw new Error("No business found");
 
-  const [business, employees] = await Promise.all([
+  const [business, employees, whatsappLogs] = await Promise.all([
     prisma.business.findUnique({
       where: { id: businessCtx.id },
       include: {
@@ -171,6 +172,22 @@ export async function getBusinessSettings() {
       },
       orderBy: { createdAt: 'asc' },
     }),
+    prisma.whatsAppLog.findMany({
+      where: { businessId: businessCtx.id },
+      orderBy: { createdAt: "desc" },
+      take: 8,
+      select: {
+        id: true,
+        phone: true,
+        direction: true,
+        kind: true,
+        mode: true,
+        status: true,
+        bodyPreview: true,
+        errorMessage: true,
+        createdAt: true,
+      },
+    }),
   ]);
 
   // themeColors requires a raw query until prisma generate runs (DLL locked by dev server)
@@ -178,8 +195,22 @@ export async function getBusinessSettings() {
     SELECT "themeColors" FROM "Business" WHERE id = ${businessCtx.id}
   `;
 
+  // Nunca devolver tokens secretos de WhatsApp al navegador
+  const {
+    waAccessToken: rawWaToken,
+    waWebhookVerifyToken: rawWaVerify,
+    ...safeBusiness
+  } = (business || {}) as any;
+
   return {
-    ...business,
+    ...safeBusiness,
+    hasWaAccessToken: Boolean(rawWaToken),
+    hasWaWebhookVerifyToken: Boolean(rawWaVerify),
+    glamosWaReady: isGlamosCentralConfigured(),
+    whatsappLogs: whatsappLogs.map((l) => ({
+      ...l,
+      createdAt: l.createdAt.toISOString(),
+    })),
     themeColors: raw[0]?.themeColors ?? null,
     employees: employees.map((e) => ({
       id: e.id,
@@ -187,6 +218,95 @@ export async function getBusinessSettings() {
       bookable: e.bookable,
       compensationType: e.compensationType,
     })),
+  };
+}
+
+export async function saveWhatsAppSettings(input: {
+  whatsappMode: "ASSISTED" | "GLAMOS_MANAGED" | "OWN_WABA";
+  waPhoneNumberId?: string;
+  waBusinessAccountId?: string;
+  waAccessToken?: string;
+  waWebhookVerifyToken?: string;
+  waAutoRemind24h?: boolean;
+  waAutoRetouch?: boolean;
+  waTemplateReminderName?: string;
+  waTemplateRetouchName?: string;
+  waTemplateLang?: string;
+}) {
+  const businessCtx = await requireBusiness(["ADMIN"]);
+  if (!businessCtx) throw new Error("No business found");
+
+  const validModes = ["ASSISTED", "GLAMOS_MANAGED", "OWN_WABA"] as const;
+  const mode = validModes.includes(input.whatsappMode)
+    ? input.whatsappMode
+    : "ASSISTED";
+
+  const cleanToken = typeof input.waAccessToken === "string" ? input.waAccessToken.trim() : "";
+  const cleanVerify =
+    typeof input.waWebhookVerifyToken === "string" ? input.waWebhookVerifyToken.trim() : "";
+
+  await prisma.business.update({
+    where: { id: businessCtx.id },
+    data: {
+      whatsappMode: mode,
+      waPhoneNumberId: (input.waPhoneNumberId || "").trim() || null,
+      waBusinessAccountId: (input.waBusinessAccountId || "").trim() || null,
+      ...(cleanToken ? { waAccessToken: cleanToken } : {}),
+      ...(cleanVerify ? { waWebhookVerifyToken: cleanVerify } : {}),
+      waAutoRemind24h: input.waAutoRemind24h !== false,
+      waAutoRetouch: input.waAutoRetouch !== false,
+      waTemplateReminderName:
+        (input.waTemplateReminderName || "").trim().slice(0, 100) ||
+        "glamos_recordatorio_cita",
+      waTemplateRetouchName:
+        (input.waTemplateRetouchName || "").trim().slice(0, 100) ||
+        "glamos_recordatorio_retoque",
+      waTemplateLang: (input.waTemplateLang || "").trim().slice(0, 12) || "es_MX",
+    },
+  });
+
+  revalidatePath("/settings");
+  revalidatePath("/retoques");
+  return { ok: true };
+}
+
+export async function sendTestWhatsAppAction(testPhone: string) {
+  const businessCtx = await requireBusiness(["ADMIN"]);
+  if (!businessCtx) throw new Error("No business found");
+
+  const digits = String(testPhone || "").replace(/\D/g, "");
+  if (digits.length < 10) {
+    return { ok: false, error: "Escribe un número de WhatsApp válido (10 dígitos)." };
+  }
+
+  const res = await sendWhatsAppCloudMessage({
+    businessId: businessCtx.id,
+    toPhone: digits,
+    countryCode: businessCtx.countryCode,
+    kind: "TEST",
+    textBody: `¡Hola! Esta es una prueba de WhatsApp automático desde *${businessCtx.name}* en GlamOS ✨`,
+  });
+
+  const logs = await prisma.whatsAppLog.findMany({
+    where: { businessId: businessCtx.id },
+    orderBy: { createdAt: "desc" },
+    take: 8,
+    select: {
+      id: true,
+      phone: true,
+      direction: true,
+      kind: true,
+      mode: true,
+      status: true,
+      bodyPreview: true,
+      errorMessage: true,
+      createdAt: true,
+    },
+  });
+
+  return {
+    ...res,
+    logs: logs.map((l) => ({ ...l, createdAt: l.createdAt.toISOString() })),
   };
 }
 

@@ -12,6 +12,8 @@ const SECRET_FIELDS = [
   "mpAccessToken",
   "mpWebhookSecret",
   "mpAccounts",
+  "waAccessToken",
+  "waWebhookVerifyToken",
 ] as const;
 
 export type PublicBusiness = Omit<Business, (typeof SECRET_FIELDS)[number]>;
@@ -34,6 +36,8 @@ export function toPublicBusiness(
     mpAccessToken: _mpAccessToken,
     mpWebhookSecret: _mpWebhookSecret,
     mpAccounts: _mpAccounts,
+    waAccessToken: _waAccessToken,
+    waWebhookVerifyToken: _waWebhookVerifyToken,
     ...safe
   } = business;
 

@@ -65,6 +65,17 @@ model Business {
   loyaltyRewardTitle        String            @default("15% de descuento en tu siguiente visita")
   loyaltyRewardType         String            @default("PERCENTAGE")
   loyaltyRewardValue        Float             @default(15)
+  /// Configuración de WhatsApp Automático (Meta Cloud API) en coexistencia con wa.me.
+  whatsappMode              WhatsAppMode      @default(ASSISTED)
+  waPhoneNumberId           String?
+  waBusinessAccountId       String?
+  waAccessToken             String?
+  waWebhookVerifyToken      String?
+  waAutoRemind24h           Boolean           @default(true)
+  waAutoRetouch             Boolean           @default(true)
+  waTemplateReminderName    String            @default("glamos_recordatorio_cita")
+  waTemplateRetouchName     String            @default("glamos_recordatorio_retoque")
+  waTemplateLang            String            @default("es_MX")
   themeColors       Json?    // CSS custom property overrides: { "--color-brand-500": "#66bb6a", ... }
 
   // 💳 Configuración Mercado Pago
@@ -86,6 +97,7 @@ model Business {
   expenseTemplates  ExpenseTemplate[]
   notifications     Notification[]
   retouchContacts   RetouchContact[]
+  whatsappLogs      WhatsAppLog[]
 }
 
 //////////////////////
@@ -195,6 +207,15 @@ enum PublicBookingMode {
   FLEXIBLE
 }
 
+enum WhatsAppMode {
+  /// Botones asistidos wa.me ($0, sin API).
+  ASSISTED
+  /// Envíos automáticos desde el número empresarial central de GlamOS.
+  GLAMOS_MANAGED
+  /// Envíos automáticos desde la cuenta Meta Cloud API (WABA) propia del salón.
+  OWN_WABA
+}
+
 //////////////////////
 // 👥 EMPLEADOS
 //////////////////////
@@ -297,6 +318,8 @@ model Client {
   notes       String?
   /// Token único sin contraseña para el perfil de lealtad (/c/<token>).
   publicToken String?  @unique
+  /// Opt-in para recibir recordatorios automáticos por WhatsApp API.
+  whatsappOptIn Boolean @default(true)
   createdAt   DateTime @default(now())
   employeeId  String?
   active      Boolean  @default(true) // <-- NUEVO
@@ -309,6 +332,7 @@ model Client {
   sales         Sale[]
   coupons       Coupon[]
   retouchContacts RetouchContact[]
+  whatsappLogs  WhatsAppLog[]
 
   @@unique([businessId, phone])
 }
@@ -466,6 +490,8 @@ model Appointment {
   holdExpiresAt DateTime?
   mpPreferenceId String?
   depositAmount Float             @default(0)
+  /// Fecha en que se envió el recordatorio automático 24h antes (evita duplicados).
+  waReminderSentAt DateTime?
   sale          Sale?
   active        Boolean           @default(true) // <-- NUEVO
 
@@ -474,6 +500,7 @@ model Appointment {
   client   Client?              @relation(fields: [clientId], references: [id])
   services AppointmentService[]
   serviceRequests AppointmentServiceRequest[]
+  whatsappLogs WhatsAppLog[]
 
   @@index([businessId, start])
   @@index([employeeId, start])
@@ -1248,4 +1275,28 @@ model RetouchContact {
 
   @@index([businessId, createdAt])
   @@index([businessId, saleId, serviceId])
+}
+
+/// Bitácora de envíos y respuestas de WhatsApp Cloud API por salón.
+model WhatsAppLog {
+  id                String       @id @default(uuid())
+  businessId        String
+  clientId          String?
+  appointmentId     String?
+  phone             String
+  direction         String       @default("OUTBOUND") // "OUTBOUND" | "INBOUND"
+  kind              String       // "REMINDER_24H" | "RETOUCH" | "TICKET" | "TEST" | "INBOUND_REPLY"
+  mode              WhatsAppMode @default(GLAMOS_MANAGED)
+  status            String       @default("SENT") // "SENT" | "SIMULATED" | "FAILED" | "RECEIVED"
+  providerMessageId String?
+  bodyPreview       String?
+  errorMessage      String?
+  createdAt         DateTime     @default(now())
+
+  business    Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  client      Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, createdAt])
+  @@index([businessId, appointmentId, kind])
 }

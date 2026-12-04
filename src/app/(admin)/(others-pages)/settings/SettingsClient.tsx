@@ -4,8 +4,8 @@ import React, { useState, useEffect } from "react";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
-import { getBusinessSettings, updateBusinessSettings, savePaymentTerminals, updateThemeColors, listMpDevices, changeMpDeviceMode, simulateDemoData } from "./actions";
-import { Save, Plus, Trash2, CheckCircle2, ShieldCheck, Store, Clock, Palette, RefreshCw, Wifi, AlertTriangle, Loader2, QrCode, Copy, ExternalLink, Download, Share2, Gift } from "lucide-react";
+import { getBusinessSettings, updateBusinessSettings, savePaymentTerminals, updateThemeColors, listMpDevices, changeMpDeviceMode, simulateDemoData, saveWhatsAppSettings, sendTestWhatsAppAction } from "./actions";
+import { Save, Plus, Trash2, CheckCircle2, ShieldCheck, Store, Clock, Palette, RefreshCw, Wifi, AlertTriangle, Loader2, QrCode, Copy, ExternalLink, Download, Share2, Gift, MessageCircle, Send } from "lucide-react";
 import QRCode from "qrcode";
 import { toast } from "react-toastify";
 import { useBusiness } from "@/context/BusinessContext";
@@ -121,6 +121,27 @@ export default function SettingsClient() {
   const [originUrl, setOriginUrl] = useState<string>("");
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
 
+  // WhatsApp Automático (Meta Cloud API)
+  const [waForm, setWaForm] = useState({
+    whatsappMode: "ASSISTED" as "ASSISTED" | "GLAMOS_MANAGED" | "OWN_WABA",
+    waPhoneNumberId: "",
+    waBusinessAccountId: "",
+    waAccessToken: "",
+    waWebhookVerifyToken: "",
+    waAutoRemind24h: true,
+    waAutoRetouch: true,
+    waTemplateReminderName: "glamos_recordatorio_cita",
+    waTemplateRetouchName: "glamos_recordatorio_retoque",
+    waTemplateLang: "es_MX",
+  });
+  const [hasWaAccessToken, setHasWaAccessToken] = useState(false);
+  const [hasWaWebhookVerifyToken, setHasWaWebhookVerifyToken] = useState(false);
+  const [glamosWaReady, setGlamosWaReady] = useState(false);
+  const [waLogs, setWaLogs] = useState<any[]>([]);
+  const [savingWa, setSavingWa] = useState(false);
+  const [testWaPhone, setTestWaPhone] = useState("");
+  const [sendingTestWa, setSendingTestWa] = useState(false);
+
   // Terminals
   const [terminals, setTerminals] = useState<any[]>([]);
 
@@ -196,6 +217,23 @@ export default function SettingsClient() {
         setBusinessId(data.id || "");
         setTerminals(data.terminals || []);
         setEmployees(data.employees || []);
+        setWaForm({
+          whatsappMode: (data.whatsappMode as any) || "ASSISTED",
+          waPhoneNumberId: data.waPhoneNumberId || "",
+          waBusinessAccountId: data.waBusinessAccountId || "",
+          waAccessToken: "",
+          waWebhookVerifyToken: "",
+          waAutoRemind24h: data.waAutoRemind24h ?? true,
+          waAutoRetouch: data.waAutoRetouch ?? true,
+          waTemplateReminderName: data.waTemplateReminderName || "glamos_recordatorio_cita",
+          waTemplateRetouchName: data.waTemplateRetouchName || "glamos_recordatorio_retoque",
+          waTemplateLang: data.waTemplateLang || "es_MX",
+        });
+        setHasWaAccessToken(Boolean(data.hasWaAccessToken));
+        setHasWaWebhookVerifyToken(Boolean(data.hasWaWebhookVerifyToken));
+        setGlamosWaReady(Boolean(data.glamosWaReady));
+        setWaLogs(Array.isArray(data.whatsappLogs) ? data.whatsappLogs : []);
+        setTestWaPhone(data.phone || "");
         if (data.themeColors && typeof data.themeColors === "object" && !Array.isArray(data.themeColors)) {
           setThemeColors(data.themeColors as ThemeColors);
         }
@@ -251,6 +289,43 @@ export default function SettingsClient() {
       toast.error("Error al guardar colores");
     } finally {
       setSavingColors(false);
+    }
+  };
+
+  const handleSaveWhatsApp = async () => {
+    setSavingWa(true);
+    try {
+      await saveWhatsAppSettings(waForm);
+      if (waForm.waAccessToken.trim()) setHasWaAccessToken(true);
+      if (waForm.waWebhookVerifyToken.trim()) setHasWaWebhookVerifyToken(true);
+      setWaForm((prev) => ({ ...prev, waAccessToken: "", waWebhookVerifyToken: "" }));
+      toast.success("Configuración de WhatsApp guardada");
+    } catch (e: any) {
+      toast.error(e?.message || "No se pudo guardar WhatsApp");
+    } finally {
+      setSavingWa(false);
+    }
+  };
+
+  const handleSendTestWa = async () => {
+    if (sendingTestWa) return;
+    setSendingTestWa(true);
+    try {
+      const res = await sendTestWhatsAppAction(testWaPhone);
+      if (Array.isArray((res as any)?.logs)) setWaLogs((res as any).logs);
+      if (res.ok) {
+        toast.success(
+          "simulated" in res && res.simulated
+            ? "Mensaje de prueba registrado (modo simulación WA_SIMULATE)."
+            : "Mensaje de prueba enviado por WhatsApp."
+        );
+      } else {
+        toast.error(res.error || "No se pudo enviar la prueba.");
+      }
+    } catch (e: any) {
+      toast.error(e?.message || "Error al enviar prueba.");
+    } finally {
+      setSendingTestWa(false);
     }
   };
 
@@ -885,6 +960,286 @@ export default function SettingsClient() {
           <div className="flex justify-end">
             <Button onClick={handleSaveBase} disabled={savingBase}>
               {savingBase ? "Guardando..." : <><Save className="w-4 h-4 mr-2" /> Guardar Programa de Lealtad</>}
+            </Button>
+          </div>
+        </div>
+      </section>
+
+      {/* SECCION 1.9: WHATSAPP AUTOMÁTICO (META CLOUD API) */}
+      <section>
+        <div className="flex items-center gap-2 mb-4 text-emerald-700 dark:text-emerald-400">
+          <MessageCircle className="w-6 h-6" />
+          <h2 className="text-xl font-bold">WhatsApp Automático (Meta Cloud API)</h2>
+        </div>
+        <p className="text-sm text-gray-500 dark:text-gray-400 mb-5">
+          Elige si deseas seguir con los botones asistidos gratuitos (<code>wa.me</code>) o activar recordatorios automáticos 24 h antes y de retoque. Todos los modos conservan los botones manuales <code>wa.me</code> como respaldo.
+        </p>
+
+        <div className="bg-gray-50 dark:bg-white/[0.02] p-5 sm:p-6 rounded-2xl border border-gray-100 dark:border-white/5 space-y-5">
+          {/* Selector de 3 modalidades */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {[
+              {
+                key: "ASSISTED" as const,
+                title: "Asistido (wa.me · $0)",
+                desc: "Botones de 1 toque desde tu celular o WhatsApp Web en Retoques y Tickets. Sin trámites ni costo.",
+              },
+              {
+                key: "GLAMOS_MANAGED" as const,
+                title: "Automático con GlamOS",
+                desc: "GlamOS envía recordatorios 24h y retoques desde nuestro número oficial; la clienta responde directo a tu salón.",
+              },
+              {
+                key: "OWN_WABA" as const,
+                title: "Mi WhatsApp Business (WABA)",
+                desc: "Conecta tu propia cuenta Meta Cloud API para enviar desde tu número y seguir el hilo en tu WhatsApp.",
+              },
+            ].map((opt) => {
+              const active = waForm.whatsappMode === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => setWaForm((prev) => ({ ...prev, whatsappMode: opt.key }))}
+                  className={`rounded-2xl border p-4 text-left transition-all ${
+                    active
+                      ? "border-emerald-600 bg-emerald-50/70 ring-1 ring-emerald-600 dark:bg-emerald-950/30"
+                      : "border-gray-200 bg-white hover:border-gray-300 dark:border-gray-700 dark:bg-gray-900"
+                  }`}
+                >
+                  <p className="text-sm font-bold text-gray-900 dark:text-white">{opt.title}</p>
+                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
+                    {opt.desc}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+
+          {waForm.whatsappMode !== "ASSISTED" && (
+            <div className="space-y-4 pt-3 border-t border-gray-200/70 dark:border-white/10">
+              {waForm.whatsappMode === "GLAMOS_MANAGED" && !glamosWaReady && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">
+                  Canal central GlamOS pendiente de credenciales de entorno (<code>GLAMOS_WA_PHONE_NUMBER_ID</code> y <code>GLAMOS_WA_ACCESS_TOKEN</code>). Mientras tanto los botones <code>wa.me</code> siguen funcionando al 100%.
+                </div>
+              )}
+
+              {/* Toggles de envíos automáticos */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="flex items-start gap-3 rounded-xl border border-gray-200 bg-white p-3.5 cursor-pointer dark:border-gray-700 dark:bg-gray-900">
+                  <input
+                    type="checkbox"
+                    checked={waForm.waAutoRemind24h}
+                    onChange={(e) =>
+                      setWaForm((prev) => ({ ...prev, waAutoRemind24h: e.target.checked }))
+                    }
+                    className="mt-0.5 size-4 rounded text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <span>
+                    <span className="block text-xs font-bold text-gray-900 dark:text-white">
+                      Recordatorio 24 h antes de cita
+                    </span>
+                    <span className="block text-[11px] text-gray-500 dark:text-gray-400">
+                      Si la clienta responde CONFIRMAR, la cita cambia a confirmada sola.
+                    </span>
+                  </span>
+                </label>
+
+                <label className="flex items-start gap-3 rounded-xl border border-gray-200 bg-white p-3.5 cursor-pointer dark:border-gray-700 dark:bg-gray-900">
+                  <input
+                    type="checkbox"
+                    checked={waForm.waAutoRetouch}
+                    onChange={(e) =>
+                      setWaForm((prev) => ({ ...prev, waAutoRetouch: e.target.checked }))
+                    }
+                    className="mt-0.5 size-4 rounded text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <span>
+                    <span className="block text-xs font-bold text-gray-900 dark:text-white">
+                      Recordatorio automático de retoque
+                    </span>
+                    <span className="block text-[11px] text-gray-500 dark:text-gray-400">
+                      Envía al vencer los días del servicio y se marca solo en /retoques.
+                    </span>
+                  </span>
+                </label>
+              </div>
+
+              {/* Credenciales propias WABA */}
+              {waForm.whatsappMode === "OWN_WABA" && (
+                <div className="rounded-2xl border border-gray-200 bg-white p-4 space-y-3 dark:border-gray-700 dark:bg-gray-900">
+                  <p className="text-xs font-bold uppercase tracking-wide text-gray-500">
+                    Credenciales Meta Cloud API (propias del salón)
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <Label className="mb-1 block text-xs text-gray-500">Phone Number ID</Label>
+                      <Input
+                        type="text"
+                        value={waForm.waPhoneNumberId}
+                        onChange={(e) =>
+                          setWaForm((prev) => ({ ...prev, waPhoneNumberId: e.target.value }))
+                        }
+                        placeholder="Ej. 458912345678901"
+                        className="h-10 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <Label className="mb-1 block text-xs text-gray-500">WhatsApp Business Account ID (opcional)</Label>
+                      <Input
+                        type="text"
+                        value={waForm.waBusinessAccountId}
+                        onChange={(e) =>
+                          setWaForm((prev) => ({ ...prev, waBusinessAccountId: e.target.value }))
+                        }
+                        placeholder="Ej. 102938475610293"
+                        className="h-10 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <Label className="mb-1 block text-xs text-gray-500">
+                        Access Token permanente {hasWaAccessToken ? "(ya guardado · deja vacío para conservar)" : ""}
+                      </Label>
+                      <Input
+                        type="password"
+                        value={waForm.waAccessToken}
+                        onChange={(e) =>
+                          setWaForm((prev) => ({ ...prev, waAccessToken: e.target.value }))
+                        }
+                        placeholder={hasWaAccessToken ? "••••••••••••••••" : "EAAG..."}
+                        className="h-10 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <Label className="mb-1 block text-xs text-gray-500">
+                        Webhook Verify Token {hasWaWebhookVerifyToken ? "(ya guardado)" : ""}
+                      </Label>
+                      <Input
+                        type="password"
+                        value={waForm.waWebhookVerifyToken}
+                        onChange={(e) =>
+                          setWaForm((prev) => ({ ...prev, waWebhookVerifyToken: e.target.value }))
+                        }
+                        placeholder={hasWaWebhookVerifyToken ? "••••••••••••••••" : "mi-clave-secreta"}
+                        className="h-10 text-sm"
+                      />
+                    </div>
+                  </div>
+                  {originUrl && (
+                    <div className="flex items-center gap-2 rounded-xl bg-gray-50 px-3 py-2 text-xs dark:bg-gray-800">
+                      <span className="text-gray-500 shrink-0">Webhook URL:</span>
+                      <span className="font-mono truncate text-gray-800 dark:text-gray-200 flex-1">
+                        {originUrl}/api/wa/webhook
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(`${originUrl}/api/wa/webhook`);
+                          toast.success("URL de webhook copiada");
+                        }}
+                        className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-[11px] font-semibold text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                      >
+                        Copiar
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Nombres de plantillas Meta */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <Label className="mb-1 block text-xs text-gray-500">Plantilla recordatorio 24h</Label>
+                  <Input
+                    type="text"
+                    value={waForm.waTemplateReminderName}
+                    onChange={(e) =>
+                      setWaForm((prev) => ({ ...prev, waTemplateReminderName: e.target.value }))
+                    }
+                    className="h-10 text-xs font-mono"
+                  />
+                </div>
+                <div>
+                  <Label className="mb-1 block text-xs text-gray-500">Plantilla retoque</Label>
+                  <Input
+                    type="text"
+                    value={waForm.waTemplateRetouchName}
+                    onChange={(e) =>
+                      setWaForm((prev) => ({ ...prev, waTemplateRetouchName: e.target.value }))
+                    }
+                    className="h-10 text-xs font-mono"
+                  />
+                </div>
+                <div>
+                  <Label className="mb-1 block text-xs text-gray-500">Idioma</Label>
+                  <Input
+                    type="text"
+                    value={waForm.waTemplateLang}
+                    onChange={(e) =>
+                      setWaForm((prev) => ({ ...prev, waTemplateLang: e.target.value }))
+                    }
+                    className="h-10 text-xs font-mono"
+                  />
+                </div>
+              </div>
+
+              {/* Enviar prueba */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-900">
+                <input
+                  type="tel"
+                  value={testWaPhone}
+                  onChange={(e) => setTestWaPhone(e.target.value)}
+                  placeholder="Tu WhatsApp a 10 dígitos para prueba..."
+                  className="h-10 flex-1 rounded-lg border border-gray-200 bg-gray-50 px-3 text-sm text-gray-900 focus:border-emerald-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                />
+                <button
+                  type="button"
+                  disabled={sendingTestWa}
+                  onClick={handleSendTestWa}
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  <Send size={14} />
+                  {sendingTestWa ? "Enviando..." : "Enviar prueba"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Bitácora reciente */}
+          {waLogs.length > 0 && (
+            <div className="rounded-xl border border-gray-200 bg-white p-3.5 dark:border-gray-700 dark:bg-gray-900">
+              <p className="text-xs font-bold uppercase tracking-wide text-gray-500 mb-2">
+                Actividad reciente de WhatsApp API
+              </p>
+              <div className="divide-y divide-gray-100 dark:divide-gray-800">
+                {waLogs.slice(0, 5).map((log) => (
+                  <div key={log.id} className="py-2 flex items-center justify-between gap-3 text-xs">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-gray-800 dark:text-gray-200 truncate">
+                        {log.phone} · {log.kind}
+                      </p>
+                      <p className="text-[11px] text-gray-500 truncate">
+                        {log.errorMessage || log.bodyPreview || "-"}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        log.status === "SENT" || log.status === "SIMULATED" || log.status === "RECEIVED"
+                          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                          : "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300"
+                      }`}
+                    >
+                      {log.status}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end">
+            <Button onClick={handleSaveWhatsApp} disabled={savingWa}>
+              {savingWa ? "Guardando..." : <><Save className="w-4 h-4 mr-2" /> Guardar WhatsApp</>}
             </Button>
           </div>
         </div>

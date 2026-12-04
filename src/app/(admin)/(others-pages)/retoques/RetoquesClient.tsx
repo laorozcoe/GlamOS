@@ -10,6 +10,7 @@ import {
   getRetoquesData,
   registrarContactoRetoque,
   deshacerContactoRetoque,
+  enviarRetoquePorApi,
   type RetouchItem,
   type RetoquesPayload,
 } from "./actions";
@@ -26,6 +27,7 @@ import {
   RotateCcw,
   Lock,
   Pencil,
+  Send,
 } from "lucide-react";
 import { toast } from "react-toastify";
 
@@ -179,6 +181,39 @@ export default function RetoquesClient() {
       await cargar();
     } catch (err: any) {
       toast.error(err?.message || "Se abrió WhatsApp pero no se guardó el registro.");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleSendViaApi = async (item: RetouchItem) => {
+    if (busyKey) return;
+    setBusyKey(item.key);
+    try {
+      const msg = defaultMessageFor(item);
+      const res = await enviarRetoquePorApi({
+        clientId: item.clientId,
+        phone: item.phone,
+        countryCode: item.countryCode,
+        saleId: item.saleId,
+        serviceId: item.serviceId,
+        serviceName: item.serviceName,
+        clientName: item.clientName,
+        daysSince: item.daysSince,
+        message: msg,
+      });
+      if (!res.ok) {
+        toast.error(res.error || "No se pudo enviar por API. Puedes usar wa.me como respaldo.");
+        return;
+      }
+      toast.success(
+        res.simulated
+          ? `Retoque enviado a ${item.clientName} (modo simulación).`
+          : `Retoque enviado automáticamente a ${item.clientName}.`
+      );
+      await cargar();
+    } catch (err: any) {
+      toast.error(err?.message || "No se pudo enviar automáticamente.");
     } finally {
       setBusyKey(null);
     }
@@ -450,14 +485,34 @@ export default function RetoquesClient() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {data.whatsappMode !== "ASSISTED" && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleSendViaApi(item)}
+                          className="inline-flex flex-1 min-w-[140px] items-center justify-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-700 disabled:opacity-50"
+                        >
+                          <Send size={15} />
+                          {item.contactStatus === "SENT" ? "Reenviar API" : "Enviar automático"}
+                        </button>
+                      )}
+
                       <button
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleSendWhatsApp(item)}
-                        className="inline-flex flex-1 min-w-[140px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+                        className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors disabled:opacity-50 ${
+                          data.whatsappMode !== "ASSISTED"
+                            ? "border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-300"
+                            : "flex-1 min-w-[140px] bg-emerald-600 text-white hover:bg-emerald-700"
+                        }`}
                       >
                         <MessageCircle size={16} />
-                        {item.contactStatus === "SENT" ? "Reenviar WhatsApp" : "Avisar por WhatsApp"}
+                        {data.whatsappMode !== "ASSISTED"
+                          ? "wa.me"
+                          : item.contactStatus === "SENT"
+                          ? "Reenviar WhatsApp"
+                          : "Avisar por WhatsApp"}
                       </button>
 
                       <button
