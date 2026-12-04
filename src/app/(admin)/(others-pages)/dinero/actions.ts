@@ -3,7 +3,7 @@
 import prisma from "@/lib/prisma2";
 import { requireSession, requireBusiness } from "@/lib/session";
 import { revalidatePath } from "next/cache";
-import { rangoSemana } from "@/lib/periodo";
+import { deTextoFecha, finDeDiaMx, rangoSemana } from "@/lib/periodo";
 import { calcularReparto } from "@/lib/reparto";
 import type { ExpenseSource, ExpenseScope } from "@prisma/client";
 
@@ -32,10 +32,9 @@ export type DatosGasto = {
   notes?: string | null;
 };
 
-/** "YYYY-MM-DD" a Date local, sin el corrimiento de `new Date("2026-09-06")`. */
+/** "YYYY-MM-DD" a Date en medianoche de Ciudad de México (sin desfase en Vercel UTC). */
 function deTexto(fecha: string): Date {
-  const [y, m, d] = fecha.split("-").map(Number);
-  return new Date(y, (m || 1) - 1, d || 1);
+  return deTextoFecha(fecha);
 }
 
 function limpiar(datos: DatosGasto) {
@@ -127,7 +126,7 @@ export async function getExpenses(desde: string, hasta: string) {
     where: {
       businessId: business.id,
       active: true,
-      date: { gte: deTexto(desde), lte: deTexto(hasta) },
+      date: { gte: deTextoFecha(desde), lte: finDeDiaMx(hasta) },
     },
     include: {
       category: true,
@@ -274,20 +273,21 @@ export async function deleteExpenseTemplate(id: string) {
  */
 export async function getResumenDinero(desde: string, hasta: string) {
   const business = await requireBusiness(["ADMIN"]);
-  const inicio = deTexto(desde);
-  const fin = deTexto(hasta);
-  fin.setHours(23, 59, 59, 999);
+  const inicio = deTextoFecha(desde);
+  const fin = finDeDiaMx(hasta);
 
   const [ventas, cobros, gastos, periodos, negocio] = await Promise.all([
-    // Por `completedAt`: cuando se dio el servicio y se termino de cobrar.
-    // Con anticipos, `createdAt` es el dia en que se agendo, que puede ser de
-    // otro mes. Las ventas viejas traen completedAt copiado de createdAt.
+    // Por `completedAt` (con respaldo en `createdAt` para ventas legadas):
+    // cuando se dio el servicio y se terminó de cobrar.
     prisma.sale.aggregate({
       where: {
         businessId: business.id,
         status: "COMPLETED",
         active: true,
-        completedAt: { gte: inicio, lte: fin },
+        OR: [
+          { completedAt: { gte: inicio, lte: fin } },
+          { completedAt: null, createdAt: { gte: inicio, lte: fin } },
+        ],
       },
       _sum: { total: true, discount: true },
       _count: true,

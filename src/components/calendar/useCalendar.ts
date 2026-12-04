@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useModal } from "@/hooks/useModal";
 import { useBusiness } from "@/context/BusinessContext";
-import FullCalendar from "@fullcalendar/react";
 import { usePrinter } from "@/hooks/usePrinter";
 import { useSession } from "@/lib/auth-client";
 import {
@@ -18,7 +17,7 @@ export const useCalendarLogic = () => {
     const business = useBusiness();
     const { data: session } = useSession();
     const { isOpen, openModal, closeModal } = useModal();
-    const calendarRef = useRef<FullCalendar>(null);
+    const calendarRef = useRef<any>(null);
     const [showSaleDetails, setShowSaleDetails] = useState(false); // <--- NUEVO ESTADO
     const { printTicket, printAppointmentTicket, device, connect } = usePrinter();
 

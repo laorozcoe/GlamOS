@@ -1,5 +1,3 @@
-import { EventContentArg } from "@fullcalendar/core";
-
 export const employeeColors: Record<string, string> = {
     "Ana": "bg-pink-200! text-pink-900",
     "Doris": "bg-purple-200! text-purple-900",
@@ -19,7 +17,7 @@ export const statusIcon = (status: string) => {
     }
 };
 
-export const renderEventContent = (eventInfo: EventContentArg) => {
+export const renderEventContent = (eventInfo: any) => {
     // Nota: Asegúrate de que tu objeto event tenga la estructura correcta
     const employeeName = eventInfo.event.extendedProps.employee?.user?.name || "Sin asignar";
     const paymentStatus = eventInfo.event.extendedProps.paymentStatus;

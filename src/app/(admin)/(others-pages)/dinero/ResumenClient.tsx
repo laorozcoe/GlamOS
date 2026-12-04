@@ -10,16 +10,18 @@ import { toast } from "react-toastify";
 import { getResumenDinero, getAnticiposPendientes } from "./actions";
 
 const pesos = (n: number) =>
-  new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 }).format(n);
+  `$${Math.round(Number(n || 0)).toLocaleString("en-US")}`;
 
-/** Primer y último día del mes en curso, que es el corte con que se piensa un gasto. */
+/** Primer y último día del mes en curso en calendario de México (evita desfase SSR vs cliente). */
 function mesActual() {
-  const hoy = new Date();
-  const primero = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
-  const ultimo = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0);
-  const texto = (d: Date) =>
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  return { desde: texto(primero), hasta: texto(ultimo) };
+  const hoyMx = new Date().toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });
+  const [y, m] = hoyMx.split("-").map(Number);
+  const mm = String(m).padStart(2, "0");
+  const ultimoDia = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return {
+    desde: `${y}-${mm}-01`,
+    hasta: `${y}-${mm}-${String(ultimoDia).padStart(2, "0")}`,
+  };
 }
 
 export default function ResumenClient() {

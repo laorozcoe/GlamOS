@@ -4,6 +4,7 @@ import prisma from '@/lib/prisma2'
 import { revalidatePath } from "next/cache";
 import { assertBusinessId, requireSession } from '@/lib/session';
 import { awardLoyaltyStampForSale, generateClientPublicToken } from '@/lib/loyalty';
+import { aTextoFecha, deTextoFecha } from '@/lib/periodo';
 
 /**
  * Permisos finos de una membresía EMPLOYEE leídos en el servidor.
@@ -850,7 +851,7 @@ async function calcularResumenCaja(businessId) {
 
     const openingDate = lastClose
         ? lastClose.closingDate
-        : new Date(new Date().setHours(0, 0, 0, 0));
+        : deTextoFecha(aTextoFecha(new Date()));
     const closingDate = new Date();
 
     // B. Los pagos recibidos en el periodo por su propia fecha (incluye anticipos).

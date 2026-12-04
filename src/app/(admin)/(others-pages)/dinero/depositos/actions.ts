@@ -31,9 +31,10 @@ export async function getCardNetSummary(beginISO: string, endISO: string) {
      FROM "Sale"
      WHERE "businessId" = $1
        AND "active" = true
+       AND "status" = 'COMPLETED'
        AND "mpPaymentId" IS NOT NULL
-       AND "createdAt" >= $2::timestamptz
-       AND "createdAt" <= $3::timestamptz`,
+       AND COALESCE("completedAt", "createdAt") >= $2::timestamptz
+       AND COALESCE("completedAt", "createdAt") <= $3::timestamptz`,
     ctx.id, beginISO, endISO
   ) as any[];
 

@@ -254,7 +254,10 @@ export async function calcularNomina(businessId: string, fechaReferencia: Date) 
         businessId,
         status: "COMPLETED",
         active: true,
-        createdAt: { gte: inicio, lte: fin },
+        OR: [
+          { completedAt: { gte: inicio, lte: fin } },
+          { completedAt: null, createdAt: { gte: inicio, lte: fin } },
+        ],
       },
       include: { items: true, client: true },
       orderBy: { createdAt: "desc" },
