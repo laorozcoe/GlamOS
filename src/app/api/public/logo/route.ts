@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma2";
 import { getBusiness } from "@/lib/getBusiness";
+import { DEFAULT_LOGO_SRC, getBusinessLogoSrc } from "@/lib/businessLogo";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ export async function GET(req: NextRequest) {
       );
 
   if (!business) {
-    return NextResponse.redirect(new URL("/demo-glamos/logo.png", req.url));
+    return NextResponse.redirect(new URL(DEFAULT_LOGO_SRC, req.url));
   }
 
   const raw = (business.logoUrl || "").trim();
@@ -42,6 +43,7 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  // Respaldo al archivo estático clásico del salón
-  return NextResponse.redirect(new URL(`/${business.slug}/logo.png`, req.url));
+  // Respaldo al archivo estático clásico del salón o al logo genérico de GlamOS
+  const fallback = getBusinessLogoSrc({ slug: business.slug, logoUrl: null }, "sidebar");
+  return NextResponse.redirect(new URL(fallback, req.url));
 }

@@ -7,6 +7,7 @@ import { Modal } from "@/components/ui/modal";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import LogoUploader from "@/components/common/LogoUploader";
+import { DEFAULT_LOGO_SRC } from "@/lib/businessLogo";
 import {
   getSuperAdminOverview,
   createSalonOnboarding,
@@ -464,8 +465,8 @@ export default function SuperAdminClient() {
         <form onSubmit={handleCreateSalon} className="p-5 space-y-4">
           <LogoUploader
             compact
-            currentSrc={newForm.logoDataUrl || ""}
-            fallbackSrc=""
+            currentSrc={newForm.logoDataUrl || DEFAULT_LOGO_SRC}
+            fallbackSrc={DEFAULT_LOGO_SRC}
             hasCustomLogo={Boolean(newForm.logoDataUrl)}
             onSelectDataUrl={(val) => setNewForm((prev) => ({ ...prev, logoDataUrl: val }))}
           />
@@ -595,7 +596,7 @@ export default function SuperAdminClient() {
             <Button variant="outline" onClick={() => setNewOpen(false)}>
               Cancelar
             </Button>
-            <Button disabled={creating}>
+            <Button type="submit" disabled={creating}>
               {creating ? "Creando salón…" : "Crear Salón y Usuario Admin"}
             </Button>
           </div>
@@ -670,7 +671,7 @@ export default function SuperAdminClient() {
             <Button variant="outline" onClick={() => setPayTarget(null)}>
               Cancelar
             </Button>
-            <Button disabled={paying}>
+            <Button type="submit" disabled={paying}>
               {paying ? "Guardando…" : "Confirmar pago"}
             </Button>
           </div>
@@ -762,7 +763,7 @@ export default function SuperAdminClient() {
             <Button variant="outline" onClick={() => setEditTarget(null)}>
               Cancelar
             </Button>
-            <Button disabled={savingEdit}>
+            <Button type="submit" disabled={savingEdit}>
               {savingEdit ? "Guardando…" : "Guardar cambios"}
             </Button>
           </div>

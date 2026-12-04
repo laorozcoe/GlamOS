@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="glamosGrad" x1="0" y1="0" x2="256" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8b5cf6"/>
+      <stop offset="55%" stop-color="#ec4899"/>
+      <stop offset="100%" stop-color="#f43f5e"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="224" height="224" rx="56" fill="url(#glamosGrad)"/>
+  <circle cx="128" cy="128" r="70" fill="#ffffff" fill-opacity="0.14"/>
+  <path d="M128 66C132 98 158 124 190 128C158 132 132 158 128 190C124 158 98 132 66 128C98 124 124 98 128 66Z" fill="#ffffff"/>
+  <circle cx="176" cy="80" r="8" fill="#ffffff" fill-opacity="0.9"/>
+  <circle cx="82" cy="174" r="5" fill="#ffffff" fill-opacity="0.75"/>
+</svg>

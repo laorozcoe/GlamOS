@@ -210,7 +210,7 @@ export async function getBusinessSettings() {
     ...safeBusiness,
     hasCustomLogo: Boolean(rawLogoUrl),
     logoPreviewSrc: getBusinessLogoSrc({ slug, logoUrl: rawLogoUrl }, "sidebar"),
-    logoFallbackSrc: `/${slug}/logo.png`,
+    logoFallbackSrc: getBusinessLogoSrc({ slug, logoUrl: null }, "sidebar"),
     hasWaAccessToken: Boolean(rawWaToken),
     hasWaWebhookVerifyToken: Boolean(rawWaVerify),
     glamosWaReady: isGlamosCentralConfigured(),

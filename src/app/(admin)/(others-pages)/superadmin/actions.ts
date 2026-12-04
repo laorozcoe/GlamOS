@@ -135,7 +135,7 @@ export async function getSuperAdminOverview(): Promise<SuperAdminOverview> {
       name: b.name,
       slug: b.slug,
       logoSrc: getBusinessLogoSrc(b, "sidebar"),
-      logoFallbackSrc: `/${b.slug}/logo.png`,
+      logoFallbackSrc: getBusinessLogoSrc({ slug: b.slug, logoUrl: null }, "sidebar"),
       hasCustomLogo: Boolean(b.logoUrl),
       phone: b.phone,
       active: b.active,

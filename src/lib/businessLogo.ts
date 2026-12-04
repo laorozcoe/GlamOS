@@ -3,8 +3,17 @@
  * Prioridad:
  *   1) URL externa HTTPS en Business.logoUrl (Cloudflare R2, Vercel Blob, Supabase Storage)
  *   2) Imagen optimizada en Business.logoUrl servida vía /api/public/logo?slug=... (con cache-bust)
- *   3) Respaldo estático clásico en public/<slug>/logo.png (o logo2.png)
+ *   3) Respaldo estático clásico en public/<slug>/logo.png (solo salones con carpeta estática)
+ *   4) Logo genérico GlamOS (/glamos-default-logo.svg) para cualquier salón nuevo sin logo propio
  */
+
+export const DEFAULT_LOGO_SRC = "/glamos-default-logo.svg";
+
+const STATIC_LOGO_SLUGS = new Set([
+  "demo-glamos",
+  "brillartebloom",
+  "evorasalon",
+]);
 
 export interface LogoBusinessLike {
   slug?: string | null;
@@ -36,7 +45,11 @@ export function getBusinessLogoSrc(
     return `/api/public/logo?slug=${encodeURIComponent(slug)}&v=${v}`;
   }
 
-  return `/${slug}/${variant === "login" ? "logo2.png" : "logo.png"}`;
+  if (STATIC_LOGO_SLUGS.has(slug)) {
+    return `/${slug}/${variant === "login" ? "logo2.png" : "logo.png"}`;
+  }
+
+  return DEFAULT_LOGO_SRC;
 }
 
 export function getBusinessIconSrc(
@@ -55,5 +68,10 @@ export function getBusinessIconSrc(
     return `/api/public/logo?slug=${encodeURIComponent(slug)}&v=${v}`;
   }
 
-  return `/${slug}/${fallbackFile}`;
+  if (STATIC_LOGO_SLUGS.has(slug)) {
+    return `/${slug}/${fallbackFile}`;
+  }
+
+  // Para favicons / PWA (iOS y Android exigen PNG), usa los PNG genéricos de GlamOS
+  return `/demo-glamos/${fallbackFile}`;
 }
