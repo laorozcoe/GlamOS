@@ -7,6 +7,7 @@ import DateField from "@/components/form/DateField";
 import { getCardNetSummary, requestSettlementReport, listSettlementReports, getSettlementCsv } from "./actions";
 import { toast } from "react-toastify";
 import { RefreshCw, Download, FileText, TrendingDown, Wallet, CreditCard } from "lucide-react";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 
 function todayStr() {
   const d = new Date();
@@ -99,6 +100,11 @@ export default function SettlementsClient() {
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  usePullToRefresh(() => {
+    loadSummary();
+    pollList();
+  });
 
   const downloadCsv = async (fileName: string) => {
     setBusy(true);

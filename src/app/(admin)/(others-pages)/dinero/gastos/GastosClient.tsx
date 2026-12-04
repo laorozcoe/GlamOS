@@ -12,6 +12,7 @@ import Select from "@/components/form/Select";
 import DateField from "@/components/form/DateField";
 import { Plus, Pencil, Trash2, Zap, Banknote, Landmark, Wallet } from "lucide-react";
 import { toast } from "react-toastify";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
   getExpenses,
   getExpenseMembers,
@@ -101,6 +102,10 @@ export default function GastosClient() {
       setCargando(false);
     }
   }, []);
+
+  usePullToRefresh(() => {
+    if (desde && hasta) cargar(desde, hasta);
+  });
 
   useEffect(() => {
     if (desde && hasta) cargar(desde, hasta);

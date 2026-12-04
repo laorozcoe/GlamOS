@@ -8,6 +8,7 @@ import { Modal } from "@/components/ui/modal";
 import Button from "@/components/ui/button/Button";
 import { toast } from "react-toastify";
 import { getResumenDinero, getAnticiposPendientes } from "./actions";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 
 const pesos = (n: number) =>
   `$${Math.round(Number(n || 0)).toLocaleString("en-US")}`;
@@ -55,6 +56,13 @@ export default function ResumenClient() {
       .then(setAnticipos)
       .catch(() => setAnticipos(null));
   }, []);
+
+  usePullToRefresh(() => {
+    if (desde && hasta) cargar(desde, hasta);
+    getAnticiposPendientes()
+      .then(setAnticipos)
+      .catch(() => setAnticipos(null));
+  });
 
   const utilidad = datos?.utilidad ?? 0;
   const positiva = utilidad >= 0;

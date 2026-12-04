@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Dropdown } from "../ui/dropdown/Dropdown";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
   getAvisos,
   marcarAvisoLeido,
@@ -82,6 +83,8 @@ export default function NotificationDropdown() {
     }, 60000);
     return () => clearInterval(id);
   }, [cargar]);
+
+  usePullToRefresh(cargar);
 
   const abrir = async () => {
     const abriendo = !isOpen;

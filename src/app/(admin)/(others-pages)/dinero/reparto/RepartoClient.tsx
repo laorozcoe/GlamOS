@@ -21,6 +21,7 @@ import {
   Store,
 } from "lucide-react";
 import { toast } from "react-toastify";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 
 const pesos = (n: number) =>
   `$${Number(n || 0).toLocaleString("en-US", {
@@ -87,6 +88,10 @@ export default function RepartoClient() {
   useEffect(() => {
     if (desde && hasta) cargar(desde, hasta);
   }, [desde, hasta, cargar]);
+
+  usePullToRefresh(() => {
+    if (desde && hasta) cargar(desde, hasta);
+  });
 
   const aplicarPreset = (p: "semana" | "quincena" | "mes") => {
     const r = rangoPreset(p);

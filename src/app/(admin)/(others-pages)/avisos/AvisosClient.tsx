@@ -10,6 +10,7 @@ import TextArea from "@/components/form/input/TextArea";
 import { Megaphone, BellOff } from "lucide-react";
 import { toast } from "react-toastify";
 import { useRouter } from "next/navigation";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
   getHistorialAvisos,
   puedeAvisarAlEquipo,
@@ -83,6 +84,8 @@ export default function AvisosClient() {
   useEffect(() => {
     cargar();
   }, [cargar]);
+
+  usePullToRefresh(cargar);
 
   const abrirAviso = async (aviso: AvisoEnPantalla) => {
     if (!aviso.leido) {

@@ -22,6 +22,7 @@ import {
   type CashCloseHistoryData,
 } from "./actions";
 import { useBusiness } from "@/context/BusinessContext";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import PageShell from "@/components/layout/PageShell";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
@@ -92,6 +93,8 @@ function CashCloseContent() {
   useEffect(() => {
     cargarTodo();
   }, [cargarTodo]);
+
+  usePullToRefresh(cargarTodo);
 
   useEffect(() => {
     if (searchParams.get("tab") === "historial") {

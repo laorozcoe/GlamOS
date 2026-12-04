@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { toast } from "react-toastify";
 import { usePayrollWeek } from "../PayrollWeekContext";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 
 function addMinutesToTime(hhmm: string, mins: number): string {
   const base = aMinutos(hhmm);
@@ -115,6 +116,8 @@ export default function AttendanceClient() {
   useEffect(() => {
     loadWeek(refDateYmd);
   }, [refDateYmd, loadWeek]);
+
+  usePullToRefresh(() => loadWeek(refDateYmd));
 
   const tolerance = data?.toleranceMinutes ?? 10;
   const days = data?.days ?? [];

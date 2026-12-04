@@ -30,6 +30,7 @@ import {
   Send,
 } from "lucide-react";
 import { toast } from "react-toastify";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 
 const MONTHS_ES = [
   "ene",
@@ -117,6 +118,8 @@ export default function RetoquesClient() {
   useEffect(() => {
     cargar();
   }, [cargar]);
+
+  usePullToRefresh(cargar);
 
   const activeList = useMemo(() => {
     if (!data) return [];

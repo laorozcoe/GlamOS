@@ -12,6 +12,7 @@ import { Pencil, RotateCcw, Lock, LockOpen } from "lucide-react";
 import { toast } from "react-toastify";
 import { useSession } from "@/lib/auth-client";
 import { usePayrollWeek } from "./PayrollWeekContext";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
   getPayrollData,
   setBonusAward,
@@ -181,6 +182,8 @@ export default function PayrollClient() {
   useEffect(() => {
     cargar(refDateISO);
   }, [refDateISO, cargar]);
+
+  usePullToRefresh(() => cargar(refDateISO));
 
   const filas: Fila[] = data?.payrollData ?? [];
   const totalNomina = filas.reduce((acc, f) => acc + f.totalPay, 0);
