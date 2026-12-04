@@ -1,5 +1,5 @@
 "use client"
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 
 import { BookingModal } from "@/components/calendar/BookingModal";
 import { PaymentModal } from "@/components/calendar/PaymentModal";
@@ -27,6 +27,23 @@ const colors: string[] = [
   'bg-lime-100 border-lime-400 text-lime-800 dark:bg-lime-900/70 dark:border-lime-400 dark:text-lime-100',
   'bg-orange-100 border-orange-400 text-orange-800 dark:bg-orange-900/70 dark:border-orange-400 dark:text-orange-100',
 ];
+
+const colorDots: string[] = [
+  'bg-blue-400',
+  'bg-purple-400',
+  'bg-pink-400',
+  'bg-emerald-400',
+  'bg-amber-400',
+  'bg-cyan-400',
+  'bg-indigo-400',
+  'bg-rose-400',
+  'bg-lime-400',
+  'bg-orange-400',
+];
+
+// Umbrales de ancho por bloque de cita (en px)
+const COLOR_ONLY_MAX_WIDTH = 82; // < 82px: solo bloques de color sin texto para evitar desbordes
+const COMPACT_MAX_WIDTH = 132;   // 82-131px: título truncado + hora + punto de estatus
 
 const WEEKDAYS_ES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const MONTHS_ES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
@@ -233,15 +250,41 @@ export default function CalendarGrid() {
     return map;
   }, [logic.events]);
 
+  // Medición dinámica del ancho disponible de la grilla para adaptar texto vs modo solo-color
+  const gridContainerRef = useRef<HTMLDivElement | null>(null);
+  const [gridWidth, setGridWidth] = useState<number>(0);
+
+  useEffect(() => {
+    const el = gridContainerRef.current;
+    if (!el) return;
+    const update = () => setGridWidth(el.clientWidth);
+    update();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", update);
+      return () => window.removeEventListener("resize", update);
+    }
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        setGridWidth(entry.contentRect.width);
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   const isViewingToday = isToday();
   const readableDate = formatReadableDate(logic.currentDate);
-  const gridMinWidth = displayedEmployees.length > 1
-    ? `${56 + displayedEmployees.length * 160}px`
-    : undefined;
+  const timeAxisPx = gridWidth > 0 && gridWidth < 640 ? 44 : 56;
+  const colWidth =
+    gridWidth > 0 && displayedEmployees.length > 0
+      ? Math.max(0, (gridWidth - timeAxisPx) / displayedEmployees.length)
+      : 200;
+  const isColumnColorOnly = gridWidth > 0 && colWidth < COLOR_ONLY_MAX_WIDTH;
+  const isHeaderTight = gridWidth > 0 && colWidth < 86;
 
   return (
     <>
-      <div className="rounded-2xl border border-gray-200 bg-white p-3 sm:p-5 dark:border-gray-800 dark:bg-white/3">
+      <div className="rounded-2xl border border-gray-200 bg-white p-2.5 sm:p-5 dark:border-gray-800 dark:bg-white/3">
         {/* HEADER COMPACTO: Fecha + Hoy + Cobro Múltiple */}
         <div className="flex flex-col gap-3 mb-3">
           <div className="flex w-full items-center gap-1.5 sm:gap-2">
@@ -387,10 +430,19 @@ export default function CalendarGrid() {
           )}
         </div>
 
-        {/* GRILLA UNIFICADA (scroll X + Y sincronizado, headers y horas fijos) */}
-        <div className="relative h-[calc(100svh-255px)] min-h-[440px] lg:h-[calc(100svh-215px)] overflow-auto rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 custom-scrollbar">
+        {isColumnColorOnly && (
+          <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-gray-50 px-2.5 py-1.5 text-[11px] text-gray-500 dark:bg-gray-800/60 dark:text-gray-400">
+            <span>Vista compacta por color · toca una cita para detalles o filtra arriba por especialista.</span>
+          </div>
+        )}
+
+        {/* GRILLA COMPLETA A UN SOLO SCROLL (sin scroll interno vertical ni horizontal) */}
+        <div
+          ref={gridContainerRef}
+          className="relative w-full rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900"
+        >
           {logic.loadingEvents && (
-            <div className="sticky top-12 left-1/2 z-40 pointer-events-none flex justify-center -mb-7">
+            <div className="sticky top-16 lg:top-20 z-30 pointer-events-none flex justify-center -mb-7 pt-1">
               <span className="rounded-full bg-gray-900/80 px-3 py-1 text-[11px] font-semibold text-white shadow-md backdrop-blur-xs dark:bg-white/90 dark:text-gray-900">
                 Actualizando citas...
               </span>
@@ -398,52 +450,59 @@ export default function CalendarGrid() {
           )}
 
           {logic.loadingCatalogs && displayedEmployees.length === 0 ? (
-            <div className="flex h-full items-center justify-center p-8 text-sm text-gray-400 animate-pulse">
+            <div className="flex min-h-[260px] items-center justify-center p-8 text-sm text-gray-400 animate-pulse">
               Cargando agenda del salón...
             </div>
           ) : displayedEmployees.length === 0 ? (
-            <div className="flex h-full items-center justify-center p-8 text-sm text-gray-500">
+            <div className="flex min-h-[260px] items-center justify-center p-8 text-sm text-gray-500">
               No hay especialistas activos para mostrar.
             </div>
           ) : (
-            <div style={{ minWidth: gridMinWidth }} className="w-full">
-              {/* CABECERA STICKY DE ESPECIALISTAS */}
-              <div className="sticky top-0 z-30 flex border-b border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-900">
-                <div className="sticky left-0 z-40 w-14 shrink-0 border-r border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-900" />
+            <div className="w-full">
+              {/* CABECERA STICKY DE ESPECIALISTAS (se pega bajo AppHeader con el scroll único de la página) */}
+              <div className="sticky top-14 lg:top-16 z-30 flex rounded-t-xl border-b border-gray-200 bg-gray-50/95 backdrop-blur-xs dark:border-gray-800 dark:bg-gray-900/95">
+                <div className="w-11 sm:w-14 shrink-0 rounded-tl-xl border-r border-gray-200 bg-gray-50/95 dark:border-gray-800 dark:bg-gray-900/95" />
                 {displayedEmployees.map((employee: any, idx: number) => {
                   const empCount = (positionedEventsByEmployee.get(employee.id) || []).length;
+                  const dotClass = colorDots[idx % colorDots.length];
+                  const firstName = String(employee.user?.name || "").trim().split(/\s+/)[0] || "";
+                  const shortInitials = firstName.slice(0, 3);
                   return (
                     <div
                       key={employee.id}
-                      className="flex flex-1 min-w-[160px] items-center justify-center gap-1.5 border-r border-gray-200 px-2.5 py-2.5 text-center last:border-r-0 dark:border-gray-800"
+                      title={`${employee.user?.name || ""} (${empCount})`}
+                      className="flex flex-1 min-w-0 items-center justify-center gap-1 border-r border-gray-200 px-1 sm:px-2.5 py-2.5 text-center last:border-r-0 dark:border-gray-800 overflow-hidden"
                     >
-                      <span className="truncate text-xs sm:text-sm font-bold text-gray-800 dark:text-gray-100">
-                        {employee.user.name}
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
+                      <span className="truncate text-[11px] sm:text-sm font-bold text-gray-800 dark:text-gray-100">
+                        {colWidth > 0 && colWidth < 56 ? shortInitials : firstName}
                       </span>
-                      <span className="shrink-0 rounded-full bg-gray-200/80 px-1.5 py-0.5 text-[10px] font-bold text-gray-600 dark:bg-gray-800 dark:text-gray-300">
-                        {empCount}
-                      </span>
+                      {!isHeaderTight && (
+                        <span className="shrink-0 rounded-full bg-gray-200/80 px-1.5 py-0.5 text-[10px] font-bold text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                          {empCount}
+                        </span>
+                      )}
                     </div>
                   );
                 })}
               </div>
 
-              {/* CUERPO DE HORAS Y EVENTOS */}
-              <div className="relative">
+              {/* CUERPO DE HORAS Y EVENTOS (altura completa natural, cero scroll interno) */}
+              <div className="relative overflow-x-clip rounded-b-xl">
                 {/* 1. GRILLA DE FONDO */}
                 {hours.map((hour) => (
                   <div
                     key={hour}
-                    className="flex border-b border-gray-100 dark:border-gray-800/80"
+                    className="flex border-b border-gray-100 last:border-b-0 dark:border-gray-800/80"
                     style={{ height: `${HOUR_HEIGHT}px` }}
                   >
-                    <div className="sticky left-0 z-20 flex w-14 shrink-0 justify-center border-r border-gray-200 bg-gray-50/95 pt-1.5 text-[11px] font-semibold text-gray-500 dark:border-gray-800 dark:bg-gray-900/95 dark:text-gray-400">
+                    <div className="flex w-11 sm:w-14 shrink-0 justify-center border-r border-gray-200 bg-gray-50/95 pt-1.5 text-[10px] sm:text-[11px] font-semibold text-gray-500 dark:border-gray-800 dark:bg-gray-900/95 dark:text-gray-400">
                       {hour}:00
                     </div>
                     {displayedEmployees.map((employee: any) => (
                       <div
                         key={employee.id}
-                        className="relative flex-1 min-w-[160px] cursor-pointer border-r border-gray-100 transition-colors last:border-r-0 hover:bg-brand-50/40 dark:border-gray-800/80 dark:hover:bg-brand-900/15"
+                        className="relative flex-1 min-w-0 cursor-pointer border-r border-gray-100 transition-colors last:border-r-0 hover:bg-brand-50/40 dark:border-gray-800/80 dark:hover:bg-brand-900/15"
                         onClick={(e) => {
                           const rect = e.currentTarget.getBoundingClientRect();
                           const y = e.clientY - rect.top;
@@ -462,7 +521,7 @@ export default function CalendarGrid() {
                 ))}
 
                 {/* 2. CAPA DE EVENTOS */}
-                <div className="pointer-events-none absolute top-0 left-14 right-0 bottom-0 flex">
+                <div className="pointer-events-none absolute top-0 left-11 sm:left-14 right-0 bottom-0 flex">
                   {/* LÍNEA DE TIEMPO ACTUAL */}
                   {lineTop !== null && (
                     <div
@@ -479,7 +538,7 @@ export default function CalendarGrid() {
                     const paletteClass = colors[index % colors.length];
 
                     return (
-                      <div key={employee.id} className="relative flex-1 min-w-[160px]">
+                      <div key={employee.id} className="relative flex-1 min-w-0">
                         {empEvents.map((event: any) => {
                           const duration = getDurationInMinutes(event.start, event.end);
                           const pos = getPositionStyles(formatTime(event.start), duration, startHour);
@@ -488,13 +547,27 @@ export default function CalendarGrid() {
                           const hasDeposit = !isPaid && event.sale?.status === "PENDING" && (event.sale?.payments?.length ?? 0) > 0;
                           const isUnconfirmedWeb = event.source === "PUBLIC_WEB" && event.status === "PENDING";
 
+                          const widthFactor = event.width === "50%" ? 0.5 : 1;
+                          const cardWidth = colWidth * widthFactor;
+                          const isColorOnly = gridWidth > 0 && cardWidth < COLOR_ONLY_MAX_WIDTH;
+                          const isCompactCard = !isColorOnly && gridWidth > 0 && cardWidth < COMPACT_MAX_WIDTH;
+                          const displayTitle = userInfo?.canViewClientData !== false ? event.title : "Cita";
+                          const startText = formatTime(event.start);
+                          const tooltipText = `${displayTitle} · ${startText} (${duration}m)${
+                            isUnconfirmedWeb ? " · Por confirmar" : isPaid ? " · Pagada" : hasDeposit ? " · Anticipo" : ""
+                          }`;
+
                           return (
                             <div
                               key={event.id}
-                              className={`absolute overflow-hidden min-h-[44px] px-2 py-1.5 rounded-lg shadow-xs text-xs font-medium cursor-pointer hover:brightness-95 active:scale-[0.98] pointer-events-auto transition-all ${
+                              title={tooltipText}
+                              aria-label={tooltipText}
+                              className={`absolute overflow-hidden min-h-[32px] rounded-lg shadow-xs text-xs font-medium cursor-pointer hover:brightness-95 active:scale-[0.98] pointer-events-auto transition-all ${
+                                isColorOnly ? "p-1" : isCompactCard ? "px-1.5 py-1" : "px-2 py-1.5"
+                              } ${
                                 isUnconfirmedWeb
-                                  ? "border-2 border-dashed border-amber-500 bg-amber-50/75 text-amber-950 opacity-80 backdrop-blur-[1px] dark:border-amber-500/80 dark:bg-amber-950/40 dark:text-amber-100"
-                                  : `border-l-4 dark:border ${paletteClass}`
+                                  ? "border-2 border-dashed border-amber-500 bg-amber-50/80 text-amber-950 opacity-85 backdrop-blur-[1px] dark:border-amber-500/80 dark:bg-amber-950/45 dark:text-amber-100"
+                                  : `border border-l-4 ${paletteClass}`
                               } ${isLoading ? 'animate-pulse opacity-60 scale-95 duration-150' : ''}`}
                               style={{
                                 top: pos.top,
@@ -505,32 +578,77 @@ export default function CalendarGrid() {
                               }}
                               onClick={() => logic.handleEventClick(event)}
                             >
-                              <div className="flex items-start justify-between gap-1">
-                                <span className={`truncate font-bold leading-tight ${isUnconfirmedWeb ? "italic" : ""}`}>
-                                  {userInfo?.canViewClientData !== false ? event.title : "Cita"}
-                                </span>
-                                {isUnconfirmedWeb && (
-                                  <span className="shrink-0 inline-flex items-center gap-0.5 rounded-full bg-amber-600 px-1.5 py-0.5 text-[9px] font-bold text-white">
-                                    <Clock className="h-2.5 w-2.5" />
-                                    Por confirmar
-                                  </span>
-                                )}
-                                {!isUnconfirmedWeb && isPaid && (
-                                  <span className="shrink-0 inline-flex items-center gap-0.5 rounded-full bg-emerald-600 px-1.5 py-0.5 text-[9px] font-bold text-white">
-                                    <CheckCircle2 className="h-2.5 w-2.5" />
-                                    Pagada
-                                  </span>
-                                )}
-                                {!isUnconfirmedWeb && hasDeposit && (
-                                  <span className="shrink-0 inline-flex items-center gap-0.5 rounded-full bg-amber-500 px-1.5 py-0.5 text-[9px] font-bold text-white">
-                                    <Clock className="h-2.5 w-2.5" />
-                                    Anticipo
-                                  </span>
-                                )}
-                              </div>
-                              <div className="mt-0.5 truncate text-[11px] opacity-80">
-                                {formatTime(event.start)} · {duration}m
-                              </div>
+                              {isColorOnly ? (
+                                /* MODO SOLO COLOR: sin texto para evitar desbordamientos en pantallas angostas */
+                                <div className="flex h-full w-full items-start justify-end">
+                                  {(isUnconfirmedWeb || isPaid || hasDeposit) && (
+                                    <span
+                                      className={`h-2 w-2 rounded-full ring-1 ring-white/80 dark:ring-gray-900/80 ${
+                                        isUnconfirmedWeb
+                                          ? "bg-amber-500"
+                                          : isPaid
+                                          ? "bg-emerald-500"
+                                          : "bg-amber-400"
+                                      }`}
+                                    />
+                                  )}
+                                </div>
+                              ) : isCompactCard ? (
+                                /* MODO COMPACTO: texto corto + punto de estatus sin badges anchos */
+                                <>
+                                  <div className="flex items-center justify-between gap-1 min-w-0">
+                                    <span className={`truncate text-[11px] font-bold leading-tight ${isUnconfirmedWeb ? "italic" : ""}`}>
+                                      {displayTitle}
+                                    </span>
+                                    {(isUnconfirmedWeb || isPaid || hasDeposit) && (
+                                      <span
+                                        className={`h-2 w-2 shrink-0 rounded-full ${
+                                          isUnconfirmedWeb
+                                            ? "bg-amber-500"
+                                            : isPaid
+                                            ? "bg-emerald-500"
+                                            : "bg-amber-400"
+                                        }`}
+                                      />
+                                    )}
+                                  </div>
+                                  {duration >= 30 && (
+                                    <div className="mt-0.5 truncate text-[10px] opacity-80">
+                                      {startText}
+                                    </div>
+                                  )}
+                                </>
+                              ) : (
+                                /* MODO COMPLETO: título + badge + horario y duración */
+                                <>
+                                  <div className="flex items-start justify-between gap-1 min-w-0">
+                                    <span className={`truncate font-bold leading-tight ${isUnconfirmedWeb ? "italic" : ""}`}>
+                                      {displayTitle}
+                                    </span>
+                                    {isUnconfirmedWeb && (
+                                      <span className="shrink-0 inline-flex items-center gap-0.5 rounded-full bg-amber-600 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                                        <Clock className="h-2.5 w-2.5" />
+                                        Por confirmar
+                                      </span>
+                                    )}
+                                    {!isUnconfirmedWeb && isPaid && (
+                                      <span className="shrink-0 inline-flex items-center gap-0.5 rounded-full bg-emerald-600 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                                        <CheckCircle2 className="h-2.5 w-2.5" />
+                                        Pagada
+                                      </span>
+                                    )}
+                                    {!isUnconfirmedWeb && hasDeposit && (
+                                      <span className="shrink-0 inline-flex items-center gap-0.5 rounded-full bg-amber-500 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                                        <Clock className="h-2.5 w-2.5" />
+                                        Anticipo
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="mt-0.5 truncate text-[11px] opacity-80">
+                                    {startText} · {duration}m
+                                  </div>
+                                </>
+                              )}
                             </div>
                           );
                         })}
