@@ -4,6 +4,8 @@ import prisma from "@/lib/prisma2";
 import { checkIsSuperAdmin, requireSuperAdmin } from "@/lib/superadmin";
 import { hashPassword } from "@/lib/hashPassword";
 import { deTextoFecha } from "@/lib/periodo";
+import { getBusinessLogoSrc } from "@/lib/businessLogo";
+import { processLogoInput } from "@/lib/businessLogoServer";
 import { revalidatePath } from "next/cache";
 import type { SubscriptionStatus } from "@prisma/client";
 
@@ -21,6 +23,9 @@ export interface SuperAdminSalonRow {
   id: string;
   name: string;
   slug: string;
+  logoSrc: string;
+  logoFallbackSrc: string;
+  hasCustomLogo: boolean;
   phone: string | null;
   active: boolean;
   createdAt: string;
@@ -129,6 +134,9 @@ export async function getSuperAdminOverview(): Promise<SuperAdminOverview> {
       id: b.id,
       name: b.name,
       slug: b.slug,
+      logoSrc: getBusinessLogoSrc(b, "sidebar"),
+      logoFallbackSrc: `/${b.slug}/logo.png`,
+      hasCustomLogo: Boolean(b.logoUrl),
       phone: b.phone,
       active: b.active,
       createdAt: toYmd(b.createdAt) || "",
@@ -176,6 +184,7 @@ export async function createSalonOnboarding(input: {
   adminLastName?: string;
   adminEmail: string;
   adminPassword: string;
+  logoDataUrl?: string | null;
 }) {
   await requireSuperAdmin();
 
@@ -212,10 +221,16 @@ export async function createSalonOnboarding(input: {
   const monthlyPrice = Math.max(0, Number(input.monthlyPrice ?? 499) || 0);
   const trialEndsAt = trialDays > 0 ? new Date(Date.now() + trialDays * 86400000) : null;
 
+  let processedLogoUrl: string | null = null;
+  if (typeof input.logoDataUrl === "string" && input.logoDataUrl.trim()) {
+    processedLogoUrl = await processLogoInput(slug, { dataUrl: input.logoDataUrl.trim() });
+  }
+
   const business = await prisma.business.create({
     data: {
       name: salonName,
       slug,
+      logoUrl: processedLogoUrl,
       phone: (input.phone || "").trim() || null,
       openHour: 9,
       closeHour: 20,

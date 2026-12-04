@@ -1,7 +1,6 @@
 "use client";
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useSidebar } from "../context/SidebarContext";
 import {
@@ -18,6 +17,7 @@ import {
   UserCircleIcon,
 } from "../icons/index";
 import { useBusiness } from "@/context/BusinessContext";
+import { getBusinessLogoSrc } from "@/lib/businessLogo";
 import { Sparkles, BadgeDollarSign, ShieldCheck, Settings, Tag, Scissors, ShoppingBag, Users, Wallet, Coins, Home, Calculator, Bell, X, RefreshCw, HelpCircle, Crown } from 'lucide-react';
 import { useSession } from "@/lib/auth-client";
 import { isCurrentUserSuperAdmin } from "@/app/(admin)/(others-pages)/superadmin/actions";
@@ -420,29 +420,19 @@ const AppSidebar: React.FC = () => {
           className="flex flex-1 min-w-0 justify-center lg:justify-center"
         >
           {isExpanded || isHovered || isMobileOpen ? (
-            <div className="flex w-full justify-start lg:justify-center">
-              <Image
-                className="dark:hidden object-contain"
-                src={`/${business?.slug}/logo.png`}
-                alt="Logo"
-                width={120}
-                height={36}
-              />
-              <Image
-                className="hidden dark:block object-contain"
-                src={`/${business?.slug}/logo.png`}
-                alt="Logo"
-                width={120}
-                height={36}
+            <div className="flex w-full items-center justify-start lg:justify-center">
+              <img
+                className="h-10 max-w-[160px] object-contain"
+                src={getBusinessLogoSrc(business, "sidebar")}
+                alt={business?.name || "Logo"}
               />
             </div>
           ) : (
             <div className="flex w-full justify-center">
-              <Image
-                src={`/${business?.slug}/logo.png`}
-                alt="Logo"
-                width={32}
-                height={32}
+              <img
+                className="h-8 w-8 object-contain"
+                src={getBusinessLogoSrc(business, "sidebar")}
+                alt={business?.name || "Logo"}
               />
             </div>
           )}

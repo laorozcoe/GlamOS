@@ -1,9 +1,9 @@
 import GridShape from "@/components/common/GridShape";
 import ThemeTogglerTwo from "@/components/common/ThemeTogglerTwo";
-import Image from "next/image";
 import Link from "next/link";
 import React from "react";
 import { getBusiness } from "@/lib/getBusiness";
+import { getBusinessLogoSrc } from "@/lib/businessLogo";
 
 
 export default async function AuthLayout({
@@ -22,11 +22,10 @@ export default async function AuthLayout({
             <GridShape />
             <div className="flex flex-col items-center max-w-xs">
               <Link href="/" className="block mb-4">
-                <Image
-                  width={240}
-                  height={240}
-                  src={`/${business?.slug}/logo2.png`}
-                  alt="Logo"
+                <img
+                  src={getBusinessLogoSrc(business, "login")}
+                  alt={business?.name || "Logo"}
+                  className="h-56 w-56 object-contain"
                 />
               </Link>
               <p className="text-center text-gray-400 dark:text-white/60">

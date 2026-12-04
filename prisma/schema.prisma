@@ -25,6 +25,9 @@ model Business {
   countryCode String   @default("MX") @db.VarChar(2)
   email       String?
   address     String?
+  /// Logo personalizado del salón (URL HTTPS en R2/Blob o data URL optimizada).
+  /// Si es null, la app usa el respaldo estático en public/<slug>/logo.png.
+  logoUrl     String?
   active      Boolean  @default(true)
   createdAt   DateTime @default(now())
 

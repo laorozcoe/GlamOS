@@ -89,8 +89,16 @@ export default function ClientProfileView({
       <header className="bg-brand-600 text-white px-4 pt-6 pb-10 rounded-b-3xl shadow-sm">
         <div className="mx-auto max-w-lg">
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold">
-              <Sparkles size={12} />
+            <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold">
+              {business.logoSrc ? (
+                <img
+                  src={business.logoSrc}
+                  alt={business.name}
+                  className="h-4 w-4 rounded-full bg-white object-contain p-0.5"
+                />
+              ) : (
+                <Sparkles size={12} />
+              )}
               {business.name}
             </span>
             {stamps.total > 0 && (

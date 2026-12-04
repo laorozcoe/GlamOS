@@ -42,7 +42,7 @@ export const HELP_GUIDES: HelpGuide[] = [
     steps: [
       "Entra a Personal → Empleados y agrega a tus especialistas (elige si son Empleada, Copropietaria o Renta silla).",
       "Entra a Catálogos → Servicios y da de alta tus categorías y servicios principales con precio y duración.",
-      "Entra a Configuración para ajustar horario de apertura/cierre, colores de tu marca y terminales Mercado Pago.",
+      "Entra a Configuración para subir el logo de tu salón (PNG/JPG o URL), ajustar horario de apertura/cierre, colores de tu marca y terminales Mercado Pago.",
       "En tu celular abre tu dirección de GlamOS y toca 'Agregar a pantalla de inicio' para usarla como app.",
     ],
     actionLabel: "Ir a Configuración",

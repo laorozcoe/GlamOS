@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma2";
 import { requireBusiness, requireSession } from "@/lib/session";
 import { isDemoBusiness } from "@/lib/demo";
 import { isGlamosCentralConfigured, sendWhatsAppCloudMessage } from "@/lib/whatsappCloud";
+import { getBusinessLogoSrc } from "@/lib/businessLogo";
 import { revalidatePath, unstable_noStore as noStore } from "next/cache";
 
 const SIMULATE = process.env.MP_SIMULATE === "true";
@@ -195,15 +196,21 @@ export async function getBusinessSettings() {
     SELECT "themeColors" FROM "Business" WHERE id = ${businessCtx.id}
   `;
 
-  // Nunca devolver tokens secretos de WhatsApp al navegador
+  // Nunca devolver tokens secretos de WhatsApp ni base64 pesado al navegador
   const {
     waAccessToken: rawWaToken,
     waWebhookVerifyToken: rawWaVerify,
+    logoUrl: rawLogoUrl,
     ...safeBusiness
   } = (business || {}) as any;
 
+  const slug = safeBusiness.slug || "demo-glamos";
+
   return {
     ...safeBusiness,
+    hasCustomLogo: Boolean(rawLogoUrl),
+    logoPreviewSrc: getBusinessLogoSrc({ slug, logoUrl: rawLogoUrl }, "sidebar"),
+    logoFallbackSrc: `/${slug}/logo.png`,
     hasWaAccessToken: Boolean(rawWaToken),
     hasWaWebhookVerifyToken: Boolean(rawWaVerify),
     glamosWaReady: isGlamosCentralConfigured(),

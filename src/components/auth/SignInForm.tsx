@@ -7,6 +7,7 @@ import { ChevronLeftIcon, EyeCloseIcon, EyeIcon } from "@/icons";
 import Link from "next/link";
 import React, { useEffect, useState } from "react";
 import { useBusiness } from "@/context/BusinessContext";
+import { getBusinessLogoSrc } from "@/lib/businessLogo";
 import { authClient } from "@/lib/auth-client";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
@@ -54,7 +55,7 @@ export default function SignInForm() {
           <div className="mb-5 sm:mb-7 text-center">
             <div className="flex justify-center mb-3 lg:hidden">
               <img
-                src={`/${business?.slug}/logo2.png`}
+                src={getBusinessLogoSrc(business, "login")}
                 alt={business?.name || "Logo"}
                 className="h-24 w-24 sm:h-28 sm:w-28 object-contain"
               />

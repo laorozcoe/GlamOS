@@ -6,6 +6,7 @@ import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
+import LogoUploader from "@/components/common/LogoUploader";
 import {
   getSuperAdminOverview,
   createSalonOnboarding,
@@ -91,6 +92,7 @@ export default function SuperAdminClient() {
     adminLastName: "",
     adminEmail: "",
     adminPassword: "",
+    logoDataUrl: null as string | null,
   });
 
   // Modal Registrar Pago
@@ -157,6 +159,7 @@ export default function SuperAdminClient() {
         adminLastName: newForm.adminLastName,
         adminEmail: newForm.adminEmail,
         adminPassword: newForm.adminPassword,
+        logoDataUrl: newForm.logoDataUrl,
       });
       toast.success(`Salón "${res.business.name}" (${res.business.slug}) creado y listo.`);
       setNewOpen(false);
@@ -171,6 +174,7 @@ export default function SuperAdminClient() {
         adminLastName: "",
         adminEmail: "",
         adminPassword: "",
+        logoDataUrl: null,
       });
       await cargar();
     } catch (err: any) {
@@ -332,28 +336,40 @@ export default function SuperAdminClient() {
                   className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5 space-y-3.5 shadow-xs dark:border-gray-800 dark:bg-gray-900"
                 >
                   <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <Building2 size={17} className="text-brand-600 shrink-0" />
-                        <h3 className="font-extrabold text-base text-gray-900 dark:text-white truncate">
-                          {salon.name}
-                        </h3>
-                      </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-500">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard?.writeText(salon.slug);
-                            toast.success(`Slug "${salon.slug}" copiado`);
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-gray-200 bg-gray-50 p-1 dark:border-gray-700 dark:bg-gray-800">
+                        <img
+                          src={salon.logoSrc}
+                          alt={salon.name}
+                          onError={(e) => {
+                            e.currentTarget.style.display = "none";
                           }}
-                          className="inline-flex items-center gap-1 font-mono rounded-md bg-gray-100 px-2 py-0.5 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300"
-                        >
-                          {salon.slug}
-                          <Copy size={11} />
-                        </button>
-                        <span>· {pesos(salon.monthlyPrice)}/mes</span>
-                        <span>· {salon.employeesCount} personal</span>
-                        <span>· {salon.salesCount} ventas</span>
+                          className="h-full w-full object-contain"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <Building2 size={16} className="text-brand-600 shrink-0" />
+                          <h3 className="font-extrabold text-base text-gray-900 dark:text-white truncate">
+                            {salon.name}
+                          </h3>
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-500">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(salon.slug);
+                              toast.success(`Slug "${salon.slug}" copiado`);
+                            }}
+                            className="inline-flex items-center gap-1 font-mono rounded-md bg-gray-100 px-2 py-0.5 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300"
+                          >
+                            {salon.slug}
+                            <Copy size={11} />
+                          </button>
+                          <span>· {pesos(salon.monthlyPrice)}/mes</span>
+                          <span>· {salon.employeesCount} personal</span>
+                          <span>· {salon.salesCount} ventas</span>
+                        </div>
                       </div>
                     </div>
 
@@ -446,6 +462,13 @@ export default function SuperAdminClient() {
         size="lg"
       >
         <form onSubmit={handleCreateSalon} className="p-5 space-y-4">
+          <LogoUploader
+            compact
+            currentSrc={newForm.logoDataUrl || ""}
+            fallbackSrc=""
+            hasCustomLogo={Boolean(newForm.logoDataUrl)}
+            onSelectDataUrl={(val) => setNewForm((prev) => ({ ...prev, logoDataUrl: val }))}
+          />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label className="mb-1 block text-xs">Nombre del salón *</Label>
@@ -662,6 +685,19 @@ export default function SuperAdminClient() {
         size="md"
       >
         <form onSubmit={handleSaveEdit} className="p-5 space-y-4">
+          {editTarget && (
+            <LogoUploader
+              key={editTarget.id}
+              compact
+              businessId={editTarget.id}
+              currentSrc={editTarget.logoSrc}
+              fallbackSrc={editTarget.logoFallbackSrc}
+              hasCustomLogo={editTarget.hasCustomLogo}
+              onSaved={async () => {
+                await cargar();
+              }}
+            />
+          )}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label className="mb-1 block text-xs">Estatus</Label>

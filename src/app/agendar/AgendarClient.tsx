@@ -497,13 +497,26 @@ export default function AgendarClient({
             </span>
             <span className="text-xs font-medium text-white/80">Paso {step} de 4</span>
           </div>
-          <h1 className="mt-2.5 text-2xl font-extrabold tracking-tight">{business.name}</h1>
-          {business.address && (
-            <p className="mt-1 flex items-center gap-1.5 text-xs text-white/85">
-              <MapPin size={13} className="shrink-0" />
-              <span className="truncate">{business.address}</span>
-            </p>
-          )}
+          <div className="mt-2.5 flex items-center gap-3">
+            {business.logoSrc && (
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white/95 p-1 shadow-xs">
+                <img
+                  src={business.logoSrc}
+                  alt={business.name}
+                  className="h-full w-full object-contain"
+                />
+              </div>
+            )}
+            <div className="min-w-0">
+              <h1 className="text-2xl font-extrabold tracking-tight truncate">{business.name}</h1>
+              {business.address && (
+                <p className="mt-0.5 flex items-center gap-1.5 text-xs text-white/85">
+                  <MapPin size={13} className="shrink-0" />
+                  <span className="truncate">{business.address}</span>
+                </p>
+              )}
+            </div>
+          </div>
           {business.publicBookingNote && (
             <p className="mt-2.5 rounded-xl bg-white/12 px-3 py-2 text-xs leading-relaxed text-white/95">
               {business.publicBookingNote}

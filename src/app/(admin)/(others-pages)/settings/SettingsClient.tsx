@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
+import LogoUploader from "@/components/common/LogoUploader";
 import { getBusinessSettings, updateBusinessSettings, savePaymentTerminals, updateThemeColors, listMpDevices, changeMpDeviceMode, simulateDemoData, saveWhatsAppSettings, sendTestWhatsAppAction } from "./actions";
 import { Save, Plus, Trash2, CheckCircle2, ShieldCheck, Store, Clock, Palette, RefreshCw, Wifi, AlertTriangle, Loader2, QrCode, Copy, ExternalLink, Download, Share2, Gift, MessageCircle, Send } from "lucide-react";
 import QRCode from "qrcode";
@@ -81,6 +83,7 @@ const PRESETS: Record<string, ThemeColors> = {
 // ── End color palette ──────────────────────────────────────────────────────────
 
 export default function SettingsClient() {
+  const router = useRouter();
   const business = useBusiness();
   const [loading, setLoading] = useState(true);
   const [savingBase, setSavingBase] = useState(false);
@@ -116,6 +119,11 @@ export default function SettingsClient() {
     loyaltyRewardValue: 15,
   });
   const [businessId, setBusinessId] = useState("");
+  const [logoState, setLogoState] = useState({
+    previewSrc: "",
+    fallbackSrc: "",
+    hasCustomLogo: false,
+  });
   const [employees, setEmployees] = useState<{ id: string; name: string; bookable?: boolean; compensationType: string }[]>([]);
   const [shareEmployeeId, setShareEmployeeId] = useState<string>("");
   const [originUrl, setOriginUrl] = useState<string>("");
@@ -215,6 +223,11 @@ export default function SettingsClient() {
           loyaltyRewardValue: (data as any).loyaltyRewardValue ?? 15,
         });
         setBusinessId(data.id || "");
+        setLogoState({
+          previewSrc: data.logoPreviewSrc || `/${data.slug || "demo-glamos"}/logo.png`,
+          fallbackSrc: data.logoFallbackSrc || `/${data.slug || "demo-glamos"}/logo.png`,
+          hasCustomLogo: Boolean(data.hasCustomLogo),
+        });
         setTerminals(data.terminals || []);
         setEmployees(data.employees || []);
         setWaForm({
@@ -525,6 +538,22 @@ export default function SettingsClient() {
       )}
     </div>
         <div className="bg-gray-50 border border-gray-100 dark:bg-white/5 dark:border-white/10 p-6 rounded-2xl grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="md:col-span-2">
+            <LogoUploader
+              businessId={businessId || undefined}
+              currentSrc={logoState.previewSrc}
+              fallbackSrc={logoState.fallbackSrc}
+              hasCustomLogo={logoState.hasCustomLogo}
+              onSaved={(newSrc) => {
+                setLogoState((prev) => ({
+                  ...prev,
+                  previewSrc: newSrc || prev.fallbackSrc,
+                  hasCustomLogo: Boolean(newSrc),
+                }));
+                router.refresh();
+              }}
+            />
+          </div>
           <div>
             <Label className="mb-1 block text-sm font-medium">Nombre de la Sucursal</Label>
             <Input name="name" value={formData.name} onChange={handleBaseChange} className="w-full text-sm" />

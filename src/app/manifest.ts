@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next'
 import { getBusiness } from '@/lib/getBusiness'
+import { getBusinessIconSrc } from '@/lib/businessLogo'
 
 // El manifiesto depende del negocio, que se resuelve por el host con
 // headers(). No se puede generar en build: hay un manifiesto distinto por
@@ -20,12 +21,12 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
         theme_color: '#ffffff',
         icons: [
             {
-                src: `/${bussiness?.slug}/android-chrome-192x192.png`,
+                src: getBusinessIconSrc(bussiness, 'android-chrome-192x192.png'),
                 sizes: '192x192',
                 type: 'image/png',
             },
             {
-                src: `/${bussiness?.slug}/android-chrome-512x512.png`,
+                src: getBusinessIconSrc(bussiness, 'android-chrome-512x512.png'),
                 sizes: '512x512',
                 type: 'image/png',
             },

@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma2";
 import { horarioDelDia, normalizarHorario } from "@/lib/horario";
 import { avisarAAdmins, crearAvisos } from "@/lib/avisos";
 import { normalizeWhatsAppPhone } from "@/lib/whatsapp";
+import { getBusinessLogoSrc } from "@/lib/businessLogo";
 import { awardLoyaltyStampForSale, generateClientPublicToken } from "@/lib/loyalty";
 
 const SIMULATE = process.env.MP_SIMULATE === "true";
@@ -60,6 +61,7 @@ export interface PublicBookingConfig {
     id: string;
     name: string;
     slug: string;
+    logoSrc: string | null;
     phone: string | null;
     address: string | null;
     countryCode: string;
@@ -99,6 +101,7 @@ export async function getPublicBookingConfig(businessId: string): Promise<Public
         id: true,
         name: true,
         slug: true,
+        logoUrl: true,
         phone: true,
         address: true,
         countryCode: true,
@@ -154,6 +157,7 @@ export async function getPublicBookingConfig(businessId: string): Promise<Public
       id: business.id,
       name: business.name,
       slug: business.slug,
+      logoSrc: business.logoUrl ? getBusinessLogoSrc(business, "sidebar") : null,
       phone: business.phone,
       address: business.address,
       countryCode: business.countryCode || "MX",

@@ -2,6 +2,7 @@ import "server-only";
 
 import crypto from "node:crypto";
 import prisma from "@/lib/prisma2";
+import { getBusinessLogoSrc } from "@/lib/businessLogo";
 import { avisarAAdmins } from "@/lib/avisos";
 
 export function generateClientPublicToken(): string {
@@ -195,6 +196,7 @@ export interface ClientLoyaltyProfile {
   business: {
     name: string;
     slug: string;
+    logoSrc: string | null;
     phone: string | null;
     address: string | null;
     countryCode: string;
@@ -292,6 +294,7 @@ export async function getClientLoyaltyProfile(
       select: {
         name: true,
         slug: true,
+        logoUrl: true,
         phone: true,
         address: true,
         countryCode: true,
@@ -372,6 +375,7 @@ export async function getClientLoyaltyProfile(
     business: {
       name: business.name,
       slug: business.slug,
+      logoSrc: business.logoUrl ? getBusinessLogoSrc(business, "sidebar") : null,
       phone: business.phone,
       address: business.address,
       countryCode: business.countryCode || "MX",

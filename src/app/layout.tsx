@@ -7,6 +7,7 @@ import { SidebarProvider } from '@/context/SidebarContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { PrinterProvider } from '@/context/PrinterContext';
 import { getBusiness } from "@/lib/getBusiness";
+import { getBusinessIconSrc } from "@/lib/businessLogo";
 import BusinessProvider from "@/context/BusinessProvider";
 import { toPublicBusiness } from "@/lib/publicBusiness";
 import { ToastContainer } from 'react-toastify';
@@ -22,14 +23,13 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const business = await getBusiness();
-  const slug = business?.slug || "demo-glamos";
   return {
     title: business?.name || "GlamOS",
     icons: {
-      apple: [{ url: `/${slug}/apple-touch-icon.png`, sizes: "180x180" }],
+      apple: [{ url: getBusinessIconSrc(business, "apple-touch-icon.png"), sizes: "180x180" }],
       icon: [
-        { url: `/${slug}/favicon-32x32.png`, sizes: "32x32", type: "image/png" },
-        { url: `/${slug}/favicon-16x16.png`, sizes: "16x16", type: "image/png" },
+        { url: getBusinessIconSrc(business, "favicon-32x32.png"), sizes: "32x32", type: "image/png" },
+        { url: getBusinessIconSrc(business, "favicon-16x16.png"), sizes: "16x16", type: "image/png" },
       ],
     },
     appleWebApp: {
