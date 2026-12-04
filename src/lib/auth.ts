@@ -205,6 +205,76 @@ const urlBase =
     ? origenesDeVercel[0]
     : process.env.BETTER_AUTH_URL;
 
+const STATIC_TRUSTED_ORIGINS: string[] = [
+  "https://brillartebloom.vercel.app",
+  "https://evorasalon.vercel.app",
+  "https://demo-glamos.vercel.app",
+  ...normalizarOrigenes(process.env.BETTER_AUTH_URL),
+  ...normalizarOrigenes(process.env.TRUSTED_ORIGINS),
+  ...origenesDeVercel,
+];
+
+/**
+ * Resuelve orígenes confiables de forma dinámica para que dar de alta un salón
+ * nuevo (ej. https://valbuca.vercel.app o https://valbuca.glamos.app) funcione
+ * al instante sin editar TRUSTED_ORIGINS ni redesplegar.
+ *
+ * Seguridad CSRF: solo se autoriza un origen dinámico cuando:
+ *  1) coincide exactamente con el Host que recibió la petición (mismo origen), y
+ *  2) su subdominio (slug) corresponde a un Business activo en PostgreSQL.
+ */
+async function resolveDynamicTrustedOrigins(request?: Request): Promise<string[]> {
+  if (!request) return STATIC_TRUSTED_ORIGINS;
+
+  const originHeader = request.headers.get("origin");
+  if (!originHeader) return STATIC_TRUSTED_ORIGINS;
+
+  const cleanOrigin = originHeader.trim().replace(/\/+$/, "");
+  if (STATIC_TRUSTED_ORIGINS.includes(cleanOrigin)) {
+    return STATIC_TRUSTED_ORIGINS;
+  }
+
+  try {
+    const parsed = new URL(cleanOrigin);
+    const isHttps = parsed.protocol === "https:";
+    const isDevHttp = process.env.NODE_ENV !== "production" && parsed.protocol === "http:";
+    if (!isHttps && !isDevHttp) return STATIC_TRUSTED_ORIGINS;
+
+    const reqHost = (
+      request.headers.get("x-forwarded-host") ||
+      request.headers.get("host") ||
+      ""
+    )
+      .split(",")[0]
+      .trim()
+      .toLowerCase();
+
+    // Debe ser una petición del mismo host (previene CSRF desde terceros)
+    if (!reqHost || parsed.host.toLowerCase() !== reqHost) {
+      return STATIC_TRUSTED_ORIGINS;
+    }
+
+    const hostname = parsed.hostname.toLowerCase();
+    const slug = hostname.split(".")[0];
+    if (!slug || slug === "www" || slug === "localhost") {
+      return STATIC_TRUSTED_ORIGINS;
+    }
+
+    const exists = await prisma.business.findUnique({
+      where: { slug, active: true },
+      select: { id: true },
+    });
+
+    if (exists) {
+      return [...STATIC_TRUSTED_ORIGINS, cleanOrigin];
+    }
+  } catch {
+    // URL inválida: cae a la lista estática
+  }
+
+  return STATIC_TRUSTED_ORIGINS;
+}
+
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: "postgresql",
@@ -220,23 +290,9 @@ export const auth = betterAuth({
       verify: async ({ password, hash }) => verifyPassword(password, hash),
     }
   },
-  // Better Auth rechaza con "Invalid origin" cualquier peticion cuyo Origin no
-  // este aqui. Como cada salon vive en su propio subdominio, tener la lista
-  // escrita a mano significa que ABRIR UN SALON NUEVO ROMPE SU LOGIN hasta que
-  // alguien recuerde agregarlo y volver a desplegar. Por eso la lista tambien
-  // se puede ampliar por variable de entorno, sin tocar el codigo:
-  //
-  //   TRUSTED_ORIGINS=https://salon-nuevo.vercel.app,https://otro.vercel.app
-  //
-  // En Vercel se edita la variable y se redespliega; no hace falta un commit.
-  trustedOrigins: [
-    "https://brillartebloom.vercel.app",
-    "https://evorasalon.vercel.app",
-    "https://demo-glamos.vercel.app",
-    ...normalizarOrigenes(process.env.BETTER_AUTH_URL),
-    ...normalizarOrigenes(process.env.TRUSTED_ORIGINS),
-    ...origenesDeVercel,
-  ],
+  // Autoriza automáticamente cualquier subdominio cuyo slug exista como salón activo en BD
+  // (además de la lista base y TRUSTED_ORIGINS), sin requerir redeploy al dar de alta salones.
+  trustedOrigins: resolveDynamicTrustedOrigins,
   user: {
     additionalFields: {
       lastName: {
