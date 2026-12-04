@@ -76,6 +76,12 @@ model Business {
   waTemplateReminderName    String            @default("glamos_recordatorio_cita")
   waTemplateRetouchName     String            @default("glamos_recordatorio_retoque")
   waTemplateLang            String            @default("es_MX")
+  /// Control de suscripción y periodo de prueba (Panel SuperAdmin).
+  subscriptionStatus        SubscriptionStatus @default(TRIAL)
+  trialEndsAt               DateTime?
+  paidUntil                 DateTime?
+  monthlyPrice              Float             @default(499)
+  billingNotes              String?
   themeColors       Json?    // CSS custom property overrides: { "--color-brand-500": "#66bb6a", ... }
 
   // 💳 Configuración Mercado Pago
@@ -98,6 +104,7 @@ model Business {
   notifications     Notification[]
   retouchContacts   RetouchContact[]
   whatsappLogs      WhatsAppLog[]
+  subscriptionPayments SubscriptionPayment[]
 }
 
 //////////////////////
@@ -153,6 +160,8 @@ model User {
   memberships Employee[]
 
   emailVerified Boolean   @default(false)
+  /// Acceso exclusivo al panel /superadmin para gestionar salones y suscripciones.
+  isSuperAdmin  Boolean   @default(false)
   image         String?
   phone         String?
   sessions      Session[]
@@ -214,6 +223,19 @@ enum WhatsAppMode {
   GLAMOS_MANAGED
   /// Envíos automáticos desde la cuenta Meta Cloud API (WABA) propia del salón.
   OWN_WABA
+}
+
+enum SubscriptionStatus {
+  /// Periodo de prueba gratuita (ej. 30 días).
+  TRIAL
+  /// Mensualidad pagada al corriente.
+  ACTIVE
+  /// Pago vencido (aviso visible en app).
+  PAST_DUE
+  /// Acceso pausado hasta regularizar pago.
+  SUSPENDED
+  /// Demo o cuenta interna sin vencimiento.
+  LIFETIME
 }
 
 //////////////////////
@@ -1299,4 +1321,21 @@ model WhatsAppLog {
 
   @@index([businessId, createdAt])
   @@index([businessId, appointmentId, kind])
+}
+
+/// Pagos de mensualidad registrados por salón en el Panel SuperAdmin.
+model SubscriptionPayment {
+  id          String   @id @default(uuid())
+  businessId  String
+  amount      Float
+  method      String   @default("TRANSFER") // "TRANSFER" | "CASH" | "CARD" | "MP_LINK"
+  periodStart DateTime
+  periodEnd   DateTime
+  notes       String?
+  paidAt      DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, paidAt])
 }

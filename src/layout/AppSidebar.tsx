@@ -18,8 +18,9 @@ import {
   UserCircleIcon,
 } from "../icons/index";
 import { useBusiness } from "@/context/BusinessContext";
-import { Sparkles, BadgeDollarSign, ShieldCheck, Settings, Tag, Scissors, ShoppingBag, Users, Wallet, Coins, Home, Calculator, Bell, X, RefreshCw } from 'lucide-react';
+import { Sparkles, BadgeDollarSign, ShieldCheck, Settings, Tag, Scissors, ShoppingBag, Users, Wallet, Coins, Home, Calculator, Bell, X, RefreshCw, HelpCircle, Crown } from 'lucide-react';
 import { useSession } from "@/lib/auth-client";
+import { isCurrentUserSuperAdmin } from "@/app/(admin)/(others-pages)/superadmin/actions";
 
 type NavItem = {
   name: string;
@@ -27,6 +28,7 @@ type NavItem = {
   path?: string;
   adminOnly?: boolean;
   receptionOrAdminOnly?: boolean;
+  superAdminOnly?: boolean;
   subItems?: { name: string; path: string; pro?: boolean; new?: boolean, icon: React.ReactNode; adminOnly?: boolean; receptionOrAdminOnly?: boolean }[];
 };
 
@@ -151,6 +153,17 @@ const navItems: NavItem[] = [
       },
     ],
   },
+  {
+    icon: <HelpCircle size={20} />,
+    name: "Ayuda",
+    path: "/ayuda",
+  },
+  {
+    icon: <Crown size={20} />,
+    name: "SuperAdmin",
+    path: "/superadmin",
+    superAdminOnly: true,
+  },
 ];
 
 const othersItems: NavItem[] = [];
@@ -160,6 +173,11 @@ const AppSidebar: React.FC = () => {
   const pathname = usePathname();
   const business = useBusiness();
   const { data: session } = useSession();
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+
+  useEffect(() => {
+    isCurrentUserSuperAdmin().then(setIsSuperAdmin).catch(() => {});
+  }, []);
 
   // El rol es de la membresía en este salón y viaja en la sesión, no en el
   // usuario: la misma persona puede ser ADMIN aquí y EMPLOYEE en otro salón.
@@ -181,6 +199,7 @@ const AppSidebar: React.FC = () => {
     return nav;
   }).filter(nav => {
     // Filter root-level items
+    if (nav.superAdminOnly && !isSuperAdmin) return false;
     if (nav.adminOnly && !isAdmin) return false;
     if (nav.receptionOrAdminOnly && !isReceptionOrAdmin) return false;
     // Hide menus that have subItems but all were filtered out

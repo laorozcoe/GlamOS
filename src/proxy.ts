@@ -56,12 +56,13 @@ const adminOnlyRoutes = [
   "/products",
   "/coupons",
   "/promotions",
+  "/superadmin",
 ];
 
 // 🔐 verificar acceso por rol
 function hasAccessToRoute(userRole: string, pathname: string): boolean {
     // Rutas accesibles para todos los roles autenticados
-    const commonRoutes = ["/calendar", "/retoques", "/profile", "/avisos"];
+    const commonRoutes = ["/calendar", "/retoques", "/profile", "/avisos", "/ayuda"];
 
     if (commonRoutes.some(route => pathname === route || pathname.startsWith(`${route}/`))) {
         return true;

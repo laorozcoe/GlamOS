@@ -8,7 +8,8 @@ import { usePathname } from "next/navigation";
 import React, { useState } from "react";
 import { usePrinter } from "@/hooks/usePrinter";
 import { PrinterStatus } from "@/components/Print/PrinterStatus";
-import { ShoppingBag, Menu } from "lucide-react";
+import { ShoppingBag, Menu, HelpCircle } from "lucide-react";
+import Link from "next/link";
 import { DirectSaleModal } from "@/components/sales/DirectSaleModal";
 import { useSession } from "@/lib/auth-client";
 
@@ -35,6 +36,8 @@ const ROUTE_TITLES: Record<string, string> = {
   "/cashClose": "Corte de Caja",
   "/settings": "Configuración",
   "/avisos": "Avisos",
+  "/ayuda": "Ayuda",
+  "/superadmin": "SuperAdmin",
   "/profile": "Mi Perfil",
 };
 
@@ -105,6 +108,15 @@ const AppHeader: React.FC = () => {
                 <span>Venta Rápida</span>
               </button>
             )}
+
+            <Link
+              href="/ayuda"
+              title="Centro de Ayuda y Manual"
+              aria-label="Centro de Ayuda"
+              className="flex items-center justify-center w-10 h-10 rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white transition-colors"
+            >
+              <HelpCircle size={20} />
+            </Link>
 
             <ThemeToggleButton />
 
