@@ -91,9 +91,9 @@ export async function proxy(request: NextRequest) {
         return NextResponse.next()
     }
 
-    // ✅ rutas públicas
-    const isPublicRoute = publicRoutes.some((route) =>
-        pathname.startsWith(route)
+    // ✅ rutas públicas (coincidencia por segmento exacto: "/c" solo cubre "/c" y "/c/...", NUNCA "/customers" ni "/calendar")
+    const isPublicRoute = publicRoutes.some(
+        (route) => pathname === route || pathname.startsWith(`${route}/`)
     )
 
     if (isPublicRoute) {

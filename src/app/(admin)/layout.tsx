@@ -1,19 +1,22 @@
 import React from "react";
+import { redirect } from "next/navigation";
 import MainContentArea from "@/layout/MainContentArea";
-// import SessionProviderWrapper from "@/components/auth/SessionProviderWrapper"
-export default function AdminLayout({
+import { requireSession } from "@/lib/session";
+
+export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  try {
+    await requireSession();
+  } catch {
+    redirect("/signin");
+  }
 
   return (
     <div className="min-h-screen lg:flex">
-      {/* <SessionProviderWrapper> */}
-      <MainContentArea>
-        {children}
-      </MainContentArea>
-      {/* </SessionProviderWrapper> */}
+      <MainContentArea>{children}</MainContentArea>
     </div>
   );
 }
