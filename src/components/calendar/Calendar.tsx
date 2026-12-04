@@ -292,6 +292,27 @@ export default function CalendarGrid() {
 
             {/* Acciones rápidas derecha (escritorio/tablet) */}
             <div className="ml-auto flex items-center gap-2 shrink-0">
+              {/* Aviso rápido de solicitudes web pendientes del día */}
+              {(() => {
+                const pendingWeb = (logic.events || []).filter(
+                  (e: any) => e.source === "PUBLIC_WEB" && e.status === "PENDING"
+                );
+                if (pendingWeb.length === 0) return null;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => logic.handleEventClick(pendingWeb[0])}
+                    className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-dashed border-amber-400 bg-amber-50 px-3 text-xs font-bold text-amber-800 hover:bg-amber-100 active:scale-95 dark:border-amber-600 dark:bg-amber-950/40 dark:text-amber-200"
+                    title="Abrir solicitud web pendiente de confirmación"
+                  >
+                    <Clock className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                    <span>
+                      {pendingWeb.length} por confirmar
+                    </span>
+                  </button>
+                );
+              })()}
+
               {(userInfo?.role !== "EMPLOYEE" || userInfo?.canCreate) && (
                 <button
                   type="button"
@@ -465,11 +486,16 @@ export default function CalendarGrid() {
                           const isLoading = logic.loadingEventId === event.id;
                           const isPaid = event.paymentStatus === "PAID";
                           const hasDeposit = !isPaid && event.sale?.status === "PENDING" && (event.sale?.payments?.length ?? 0) > 0;
+                          const isUnconfirmedWeb = event.source === "PUBLIC_WEB" && event.status === "PENDING";
 
                           return (
                             <div
                               key={event.id}
-                              className={`absolute overflow-hidden min-h-[44px] px-2 py-1.5 rounded-lg border-l-4 dark:border shadow-xs text-xs font-medium cursor-pointer hover:brightness-95 active:scale-[0.98] pointer-events-auto transition-all ${paletteClass} ${isLoading ? 'animate-pulse opacity-60 scale-95 duration-150' : ''}`}
+                              className={`absolute overflow-hidden min-h-[44px] px-2 py-1.5 rounded-lg shadow-xs text-xs font-medium cursor-pointer hover:brightness-95 active:scale-[0.98] pointer-events-auto transition-all ${
+                                isUnconfirmedWeb
+                                  ? "border-2 border-dashed border-amber-500 bg-amber-50/75 text-amber-950 opacity-80 backdrop-blur-[1px] dark:border-amber-500/80 dark:bg-amber-950/40 dark:text-amber-100"
+                                  : `border-l-4 dark:border ${paletteClass}`
+                              } ${isLoading ? 'animate-pulse opacity-60 scale-95 duration-150' : ''}`}
                               style={{
                                 top: pos.top,
                                 height: pos.height,
@@ -480,16 +506,22 @@ export default function CalendarGrid() {
                               onClick={() => logic.handleEventClick(event)}
                             >
                               <div className="flex items-start justify-between gap-1">
-                                <span className="truncate font-bold leading-tight">
+                                <span className={`truncate font-bold leading-tight ${isUnconfirmedWeb ? "italic" : ""}`}>
                                   {userInfo?.canViewClientData !== false ? event.title : "Cita"}
                                 </span>
-                                {isPaid && (
+                                {isUnconfirmedWeb && (
+                                  <span className="shrink-0 inline-flex items-center gap-0.5 rounded-full bg-amber-600 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                                    <Clock className="h-2.5 w-2.5" />
+                                    Por confirmar
+                                  </span>
+                                )}
+                                {!isUnconfirmedWeb && isPaid && (
                                   <span className="shrink-0 inline-flex items-center gap-0.5 rounded-full bg-emerald-600 px-1.5 py-0.5 text-[9px] font-bold text-white">
                                     <CheckCircle2 className="h-2.5 w-2.5" />
                                     Pagada
                                   </span>
                                 )}
-                                {hasDeposit && (
+                                {!isUnconfirmedWeb && hasDeposit && (
                                   <span className="shrink-0 inline-flex items-center gap-0.5 rounded-full bg-amber-500 px-1.5 py-0.5 text-[9px] font-bold text-white">
                                     <Clock className="h-2.5 w-2.5" />
                                     Anticipo
@@ -550,6 +582,11 @@ export default function CalendarGrid() {
         canCreateAppointments={userInfo?.role !== "EMPLOYEE" || !!userInfo?.canCreate}
         canViewClientData={userInfo?.canViewClientData ?? true}
         onResolveGhost={logic.handleResolveGhost}
+        appointmentStatus={logic.selectedEvent?.status}
+        appointmentSource={logic.selectedEvent?.source}
+        updatingStatus={logic.updatingStatus}
+        onConfirmAppointment={logic.handleConfirmAppointment}
+        onRejectAppointment={logic.handleRejectAppointment}
       />
 
       {/* MODAL DE PAGO */}

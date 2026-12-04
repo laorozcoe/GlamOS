@@ -5,8 +5,10 @@ import InputField from '@/components/form/input/InputField';
 import { ServiceSelector } from "@/components/calendar/ServiceSelector";
 import { ProductBrowserModal } from "@/components/calendar/ProductBrowserModal";
 import Button from "../ui/button/Button";
-import { Trash, User, Calendar, Sparkles, Search, Check, X, Tag, Plus } from 'lucide-react';
+import { Trash, User, Calendar, Sparkles, Search, Check, X, Tag, Plus, MessageCircle, CheckCircle2, Clock } from 'lucide-react';
 import Label from "@/components/form/Label";
+import { useBusiness } from "@/context/BusinessContext";
+import { buildWhatsAppUrl } from "@/lib/whatsapp";
 
 interface BookingModalProps {
     isOpen: boolean;
@@ -44,6 +46,11 @@ interface BookingModalProps {
     canCreateAppointments?: boolean;
     canViewClientData?: boolean;
     onResolveGhost?: (id: string, approve: boolean) => void;
+    appointmentStatus?: string;
+    appointmentSource?: string;
+    updatingStatus?: boolean;
+    onConfirmAppointment?: (openWhatsApp?: boolean) => void;
+    onRejectAppointment?: () => void;
 }
 
 export const BookingModal: React.FC<BookingModalProps> = (props) => {
@@ -54,8 +61,25 @@ export const BookingModal: React.FC<BookingModalProps> = (props) => {
         date, setDate, time, setTime, timeEnd, setTimeEnd,
         appointments, onDeleteService, total, anticipado = 0,
         onSave, guardando = false, onOpenPay, onDeleteAppointment, setExtraServicesModal,
-        customers, setCustomer, isAdmin, canCreateAppointments, canViewClientData = true, onResolveGhost
+        customers, setCustomer, isAdmin, canCreateAppointments, canViewClientData = true, onResolveGhost,
+        appointmentStatus, appointmentSource, updatingStatus = false, onConfirmAppointment, onRejectAppointment
     } = props;
+    const business = useBusiness();
+
+    const isPendingWebRequest =
+        isEditing && appointmentSource === "PUBLIC_WEB" && appointmentStatus === "PENDING";
+
+    const cleanPhoneDigits = (customer?.phone || "").replace(/\D/g, "");
+    const openClientWhatsApp = () => {
+        const firstName = (customer?.name || "").trim().split(/\s+/)[0] || "";
+        const empName = selectedEmployee?.user?.name || "nuestro equipo";
+        const msg =
+            isPendingWebRequest
+                ? `¡Hola${firstName ? ` ${firstName}` : ""}! ✨ Recibimos tu solicitud de cita en *${business?.name || "nuestro salón"}* para el *${date}* a las *${time}* con *${empName}*.`
+                : `¡Hola${firstName ? ` ${firstName}` : ""}! ✨ Te escribimos de *${business?.name || "nuestro salón"}* respecto a tu cita del *${date}* a las *${time}* con *${empName}*.`;
+        const url = buildWhatsAppUrl(customer?.phone, msg, business?.countryCode || "MX");
+        window.open(url, "_blank", "noopener,noreferrer");
+    };
 
     // --- ESTADOS ---
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -148,15 +172,79 @@ export const BookingModal: React.FC<BookingModalProps> = (props) => {
             >
                 {/* --- HEADER FIJO (blanco con sombra hacia el scroll gris) --- */}
                 <div className="flex-none px-5 py-3.5 pr-16 sm:px-6 sm:py-4 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-[0_2px_10px_rgba(15,23,42,0.07)] flex justify-between items-center z-20">
-                    <div>
-                        <Label className="text-xl sm:text-2xl font-black leading-tight">
-                            {isEditing ? "Detalle de Cita" : "Nueva Cita"}
-                        </Label>
+                    <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Label className="text-xl sm:text-2xl font-black leading-tight mb-0">
+                                {isEditing ? "Detalle de Cita" : "Nueva Cita"}
+                            </Label>
+                            {isPendingWebRequest && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800 dark:border-amber-700 dark:bg-amber-900/50 dark:text-amber-200">
+                                    <Clock size={12} />
+                                    Por confirmar (Web)
+                                </span>
+                            )}
+                            {isEditing && appointmentSource === "PUBLIC_WEB" && appointmentStatus === "CONFIRMED" && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
+                                    <CheckCircle2 size={12} />
+                                    Confirmada (Web)
+                                </span>
+                            )}
+                        </div>
                         <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-                            {isEditing ? "Visualiza y edita los detalles de la visita." : "Desliza para completar los datos del servicio."}
+                            {isPendingWebRequest
+                                ? "Esta cita fue solicitada desde tu agenda pública y espera tu confirmación."
+                                : isEditing
+                                ? "Visualiza y edita los detalles de la visita."
+                                : "Desliza para completar los datos del servicio."}
                         </p>
                     </div>
                 </div>
+
+                {/* --- BANNER DE CONFIRMACIÓN PARA SOLICITUDES WEB PENDIENTES --- */}
+                {isPendingWebRequest && (
+                    <div className="flex-none border-b border-amber-200 bg-amber-50/90 px-5 py-3.5 sm:px-6 dark:border-amber-800/60 dark:bg-amber-950/40 z-10">
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                            <p className="text-xs sm:text-sm font-semibold text-amber-900 dark:text-amber-100">
+                                ¿Confirmas este horario para <strong>{customer?.name || "la clienta"}</strong>?
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                                {onConfirmAppointment && (
+                                    <button
+                                        type="button"
+                                        disabled={updatingStatus}
+                                        onClick={() => onConfirmAppointment(true)}
+                                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs sm:text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                                    >
+                                        <MessageCircle size={15} />
+                                        {updatingStatus ? "Confirmando..." : "Confirmar y enviar WhatsApp"}
+                                    </button>
+                                )}
+                                {onConfirmAppointment && (
+                                    <button
+                                        type="button"
+                                        disabled={updatingStatus}
+                                        onClick={() => onConfirmAppointment(false)}
+                                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-white px-3 py-2 text-xs sm:text-sm font-bold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-700 dark:bg-gray-900 dark:text-emerald-300"
+                                    >
+                                        <Check size={15} />
+                                        Solo confirmar
+                                    </button>
+                                )}
+                                {onRejectAppointment && (
+                                    <button
+                                        type="button"
+                                        disabled={updatingStatus}
+                                        onClick={onRejectAppointment}
+                                        className="inline-flex items-center justify-center gap-1 rounded-xl border border-red-200 bg-white px-3 py-2 text-xs sm:text-sm font-bold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-800/60 dark:bg-gray-900 dark:text-red-400"
+                                    >
+                                        <X size={15} />
+                                        Rechazar
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 {/* --- BODY SCROLL (fondo gris claro con tarjetas blancas elevadas) --- */}
                 <div className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden p-4 md:p-6 bg-gray-100 dark:bg-gray-950 custom-scrollbar lg:grid lg:grid-cols-12 lg:gap-6">
@@ -229,17 +317,28 @@ export const BookingModal: React.FC<BookingModalProps> = (props) => {
                             {/* Bloque 3: Cliente (Ocupa 2 columnas en desktop) */}
                             {canViewClientData && (
                             <div className="md:col-span-2 bg-white dark:bg-gray-900 p-4 md:p-5 rounded-2xl border border-gray-200/80 dark:border-gray-800 shadow-xs">
-                                <div className="flex items-center justify-between gap-2 mb-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                                     <Label className="text-sm font-bold text-gray-700 dark:text-gray-300 uppercase flex items-center gap-2 mb-0">
                                         <User size={18} className="text-brand-500" /> Datos del Cliente
                                     </Label>
-                                    <button
-                                        type="button"
-                                        onClick={() => setIsSearchModalOpen(true)}
-                                        className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-3 py-1.5 text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700"
-                                    >
-                                        <Search size={14} /> Directorio ({customers.length})
-                                    </button>
+                                    <div className="flex items-center gap-1.5">
+                                        {cleanPhoneDigits.length >= 8 && (
+                                            <button
+                                                type="button"
+                                                onClick={openClientWhatsApp}
+                                                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 transition-colors"
+                                            >
+                                                <MessageCircle size={14} /> WhatsApp
+                                            </button>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsSearchModalOpen(true)}
+                                            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-3 py-1.5 text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700"
+                                        >
+                                            <Search size={14} /> Directorio ({customers.length})
+                                        </button>
+                                    </div>
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <div>

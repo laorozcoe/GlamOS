@@ -106,7 +106,23 @@ export default function NotificationDropdown() {
       setNoLeidos((n) => Math.max(0, n - 1));
       await marcarAvisoLeido(aviso.id).catch(() => {});
     }
-    if (aviso.href) router.push(aviso.href);
+    if (aviso.href) {
+      if (aviso.href.startsWith("/calendar")) {
+        try {
+          const parsed = new URL(aviso.href, window.location.origin);
+          const citaId = parsed.searchParams.get("cita");
+          const fecha = parsed.searchParams.get("fecha");
+          if (citaId || fecha) {
+            window.dispatchEvent(
+              new CustomEvent("glamos:openAppointment", {
+                detail: { citaId, fecha },
+              })
+            );
+          }
+        } catch {}
+      }
+      router.push(aviso.href);
+    }
   };
 
   const leerTodo = async () => {

@@ -10,7 +10,13 @@ import {
     createSalePrisma, deleteAppointmentPrisma, getSaleByAppointmentPrisma,
     getAppointmentsByDatePrisma
 } from "@/lib/prisma";
-import { requestAppointmentModification, getPendingRequests } from "@/app/(admin)/(others-pages)/calendar/actions";
+import {
+    requestAppointmentModification,
+    getPendingRequests,
+    updateAppointmentStatusAction,
+    getAppointmentDateById,
+} from "@/app/(admin)/(others-pages)/calendar/actions";
+import { buildWhatsAppUrl } from "@/lib/whatsapp";
 import { toast } from 'react-toastify';
 
 export const useCalendarLogic = () => {
@@ -72,6 +78,8 @@ export const useCalendarLogic = () => {
     const [loadingEventId, setLoadingEventId] = useState<string | null>(null);
     const [loadingCatalogs, setLoadingCatalogs] = useState<boolean>(true);
     const [loadingEvents, setLoadingEvents] = useState<boolean>(false);
+    const [updatingStatus, setUpdatingStatus] = useState<boolean>(false);
+    const pendingOpenCitaRef = useRef<string | null>(null);
 
     const handleProceedToMultiPayment = (selectedAppointments: any[], totalSum: number) => {
         setMultiAppointments(selectedAppointments);
@@ -182,8 +190,66 @@ export const useCalendarLogic = () => {
             handledNewQueryRef.current = true;
             handleNewEventButton();
             window.history.replaceState({}, "", "/calendar");
+            return;
+        }
+        const citaParam = params.get("cita");
+        const fechaParam = params.get("fecha");
+        if (citaParam) {
+            handledNewQueryRef.current = true;
+            pendingOpenCitaRef.current = citaParam;
+            if (fechaParam && /^\d{4}-\d{2}-\d{2}$/.test(fechaParam)) {
+                setCurrentDate(fechaParam);
+            } else {
+                getAppointmentDateById(citaParam)
+                    .then((ymd) => {
+                        if (ymd) setCurrentDate(ymd);
+                    })
+                    .catch(() => {});
+            }
+            window.history.replaceState({}, "", "/calendar");
         }
     }, [employees]);
+
+    // Escucha clics en notificaciones de la campana incluso cuando ya estás parado en /calendar
+    useEffect(() => {
+        const onOpenFromNotif = (ev: Event) => {
+            const detail = (ev as CustomEvent<{ citaId?: string | null; fecha?: string | null }>).detail;
+            const citaId = detail?.citaId || null;
+            const fecha = detail?.fecha || null;
+            if (citaId) {
+                pendingOpenCitaRef.current = citaId;
+                // Si ya está cargada en el día actual, ábrela de inmediato
+                const already = events.find((e: any) => e.id === citaId);
+                if (already) {
+                    pendingOpenCitaRef.current = null;
+                    handleEventClick(already);
+                    return;
+                }
+            }
+            if (fecha && /^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+                setCurrentDate(fecha);
+            } else if (citaId) {
+                getAppointmentDateById(citaId)
+                    .then((ymd) => {
+                        if (ymd) setCurrentDate(ymd);
+                    })
+                    .catch(() => {});
+            }
+        };
+        window.addEventListener("glamos:openAppointment", onOpenFromNotif);
+        return () => window.removeEventListener("glamos:openAppointment", onOpenFromNotif);
+    }, [events]);
+
+    // En cuanto cargan las citas del día al que saltamos, abre la cita pendiente
+    useEffect(() => {
+        const targetId = pendingOpenCitaRef.current;
+        if (!targetId || loadingEvents) return;
+        const found = events.find((e: any) => e.id === targetId);
+        if (found) {
+            pendingOpenCitaRef.current = null;
+            handleEventClick(found);
+        }
+    }, [events, loadingEvents]);
 
     // --- CÁLCULOS ---
     const total = useMemo(() => {
@@ -1016,6 +1082,49 @@ export const useCalendarLogic = () => {
         }
     };
 
+    const handleConfirmAppointment = async (openWhatsApp = false) => {
+        if (!selectedEvent || updatingStatus) return;
+        setUpdatingStatus(true);
+        try {
+            await updateAppointmentStatusAction(selectedEvent.id, "CONFIRMED");
+            const updatedEvent = { ...selectedEvent, status: "CONFIRMED" };
+            setSelectedEvent(updatedEvent);
+            const newEvents = await getAppointmentsByDatePrisma(business?.id, currentDate);
+            setEvents(newEvents);
+            toast.success("Cita confirmada.");
+
+            if (openWhatsApp) {
+                const phone = customer?.phone || selectedEvent.guestPhone || "";
+                const clientName = (customer?.name || selectedEvent.guestName || "hola").split(/\s+/)[0];
+                const empName = selectedEmployee?.user?.name || selectedEvent.employee?.user?.name || "nuestro equipo";
+                const msg = `¡Hola ${clientName}! ✨ Confirmamos tu cita en *${business?.name || "nuestro salón"}* para el *${date}* a las *${time}* con *${empName}*. ¡Te esperamos! 💅`;
+                const url = buildWhatsAppUrl(phone, msg, business?.countryCode || "MX");
+                window.open(url, "_blank", "noopener,noreferrer");
+            }
+        } catch (err: any) {
+            toast.error(err?.message || "No se pudo confirmar la cita.");
+        } finally {
+            setUpdatingStatus(false);
+        }
+    };
+
+    const handleRejectAppointment = async () => {
+        if (!selectedEvent || updatingStatus) return;
+        setUpdatingStatus(true);
+        try {
+            await updateAppointmentStatusAction(selectedEvent.id, "CANCELLED");
+            closeModal();
+            resetModalFields();
+            const newEvents = await getAppointmentsByDatePrisma(business?.id, currentDate);
+            setEvents(newEvents);
+            toast.info("Solicitud rechazada y horario liberado.");
+        } catch (err: any) {
+            toast.error(err?.message || "No se pudo rechazar la solicitud.");
+        } finally {
+            setUpdatingStatus(false);
+        }
+    };
+
     const onDelete = async () => {
         if (!selectedEvent) return;
         try {
@@ -1059,5 +1168,6 @@ export const useCalendarLogic = () => {
         saleForModal,
         citaParaAnticipo, setCitaParaAnticipo, recargarAgenda, printAppointmentTicket,
         guardandoCita, cobrando,
+        updatingStatus, handleConfirmAppointment, handleRejectAppointment,
     };
 };

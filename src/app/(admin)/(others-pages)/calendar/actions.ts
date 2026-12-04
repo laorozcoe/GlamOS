@@ -182,3 +182,61 @@ export async function resolveModificationRequest(requestId: string, approved: bo
 
   revalidatePath("/calendar");
 }
+
+/** Confirma o rechaza una cita (en especial solicitudes web pendientes). */
+export async function updateAppointmentStatusAction(
+  appointmentId: string,
+  status: "CONFIRMED" | "CANCELLED"
+) {
+  const { business, role, employeeId } = await requireSession();
+  const appt = await prisma.appointment.findFirst({
+    where: {
+      id: appointmentId,
+      businessId: business.id,
+      active: true,
+      ...(role === "EMPLOYEE" ? { employeeId } : {}),
+    },
+    select: { id: true, status: true },
+  });
+  if (!appt) {
+    throw new Error("Cita no encontrada o sin permiso.");
+  }
+
+  if (status === "CANCELLED") {
+    await prisma.appointment.update({
+      where: { id: appt.id },
+      data: {
+        status: "CANCELLED",
+        active: false,
+        holdExpiresAt: null,
+      },
+    });
+  } else {
+    await prisma.appointment.update({
+      where: { id: appt.id },
+      data: {
+        status: "CONFIRMED",
+        holdExpiresAt: null,
+      },
+    });
+  }
+
+  revalidatePath("/calendar");
+  return { ok: true, status };
+}
+
+/** Obtiene la fecha (YYYY-MM-DD en MX) de una cita para saltar directo a su día desde una notificación. */
+export async function getAppointmentDateById(appointmentId: string): Promise<string | null> {
+  const { business, role, employeeId } = await requireSession();
+  const appt = await prisma.appointment.findFirst({
+    where: {
+      id: appointmentId,
+      businessId: business.id,
+      active: true,
+      ...(role === "EMPLOYEE" ? { employeeId } : {}),
+    },
+    select: { start: true },
+  });
+  if (!appt) return null;
+  return appt.start.toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });
+}

@@ -506,11 +506,12 @@ export async function createPublicBooking(params: {
 
   if (finalMode === "REQUEST") {
     const avisoBody = `${serviceNames} · ${params.date} a las ${params.time} con ${empName} (${storedPhone})`;
+    const bookingHref = `/calendar?cita=${encodeURIComponent(appointment.id)}&fecha=${encodeURIComponent(params.date)}`;
     await avisarAAdmins(business.id, {
       kind: "SOLICITUD",
       title: `Solicitud web · ${cleanName}`,
       body: avisoBody,
-      href: "/calendar",
+      href: bookingHref,
       sourceType: "PUBLIC_BOOKING",
       sourceId: appointment.id,
     }).catch(() => {});
@@ -520,7 +521,7 @@ export async function createPublicBooking(params: {
       kind: "SOLICITUD",
       title: `Solicitud web · ${cleanName}`,
       body: avisoBody,
-      href: "/calendar",
+      href: bookingHref,
       sourceType: "PUBLIC_BOOKING_EMP",
       sourceId: appointment.id,
     }).catch(() => {});
@@ -721,7 +722,7 @@ export async function confirmPublicBookingPayment(params: {
     kind: "AVISO",
     title: `Cita apartada en línea · ${appt.guestName || "Clienta"}`,
     body: `Anticipo $${paid} aprobado · ${serviceNames} · ${dateStr} ${timeStr}`,
-    href: "/calendar",
+    href: `/calendar?cita=${encodeURIComponent(appt.id)}&fecha=${encodeURIComponent(dateStr)}`,
     sourceType: "PUBLIC_BOOKING_PAID",
     sourceId: appt.id,
   }).catch(() => {});

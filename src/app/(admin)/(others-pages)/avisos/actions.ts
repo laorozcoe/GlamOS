@@ -29,6 +29,27 @@ export type AvisoEnPantalla = {
   createdAt: string;
 };
 
+function enriquecerHref(f: {
+  href: string | null;
+  sourceType?: string | null;
+  sourceId?: string | null;
+  body?: string | null;
+}): string | null {
+  if (!f.href) return null;
+  if (
+    f.href === "/calendar" &&
+    f.sourceId &&
+    f.sourceType &&
+    f.sourceType.startsWith("PUBLIC_BOOKING")
+  ) {
+    const dateMatch = f.body?.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+    const params = new URLSearchParams({ cita: f.sourceId });
+    if (dateMatch?.[1]) params.set("fecha", dateMatch[1]);
+    return `/calendar?${params.toString()}`;
+  }
+  return f.href;
+}
+
 export async function getAvisos(): Promise<{
   avisos: AvisoEnPantalla[];
   noLeidos: number;
@@ -47,7 +68,7 @@ export async function getAvisos(): Promise<{
       kind: f.kind,
       title: f.title,
       body: f.body,
-      href: f.href,
+      href: enriquecerHref(f),
       leido: !!f.readAt,
       // Se serializa aqui: un Date cruza la frontera servidor-cliente, pero
       // llega como string a medias y cada componente lo re-parsea distinto.
@@ -98,7 +119,7 @@ export async function getHistorialAvisos(): Promise<AvisoEnPantalla[]> {
     kind: f.kind,
     title: f.title,
     body: f.body,
-    href: f.href,
+    href: enriquecerHref(f),
     leido: !!f.readAt,
     createdAt: f.createdAt.toISOString(),
   }));
