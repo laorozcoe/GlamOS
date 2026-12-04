@@ -14,6 +14,7 @@ import { Plus, Pencil, Trash2, Zap, Banknote, Landmark, Wallet } from "lucide-re
 import { toast } from "react-toastify";
 import {
   getExpenses,
+  getExpenseMembers,
   createExpense,
   updateExpense,
   deleteExpense,
@@ -55,6 +56,8 @@ const VACIO = (): DatosGasto => ({
   amount: 0,
   date: hoyTexto(),
   source: "CASH",
+  scope: "SHARED",
+  paidByEmployeeId: null,
   categoryId: null,
   supplier: "",
   invoiceRef: "",
@@ -69,6 +72,7 @@ export default function GastosClient() {
   const [gastos, setGastos] = useState<any[]>([]);
   const [categorias, setCategorias] = useState<any[]>([]);
   const [plantillas, setPlantillas] = useState<any[]>([]);
+  const [miembros, setMiembros] = useState<{ id: string; name: string; compensationType: string }[]>([]);
   const [cargando, setCargando] = useState(true);
 
   const [abierto, setAbierto] = useState(false);
@@ -81,14 +85,16 @@ export default function GastosClient() {
   const cargar = useCallback(async (d: string, h: string) => {
     setCargando(true);
     try {
-      const [g, c, p] = await Promise.all([
+      const [g, c, p, m] = await Promise.all([
         getExpenses(d, h),
         getExpenseCategories(),
         getExpenseTemplates(),
+        getExpenseMembers(),
       ]);
       setGastos(g as any[]);
       setCategorias(c as any[]);
       setPlantillas(p as any[]);
+      setMiembros(m);
     } catch (e: any) {
       toast.error(e?.message || "No se pudieron cargar los gastos.");
     } finally {
@@ -133,6 +139,8 @@ export default function GastosClient() {
       amount: g.amount,
       date: new Date(g.date).toISOString().slice(0, 10),
       source: g.source,
+      scope: g.scope ?? "SHARED",
+      paidByEmployeeId: g.paidByEmployeeId ?? null,
       categoryId: g.categoryId,
       supplier: g.supplier ?? "",
       invoiceRef: g.invoiceRef ?? "",
@@ -203,7 +211,20 @@ export default function GastosClient() {
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-gray-500">
             <span>{g.category?.name ?? "Sin categoría"}</span>
             <span className="text-gray-300">·</span>
-            <span>{etiquetaOrigen(g.source)}</span>
+            <span>
+              {etiquetaOrigen(g.source)}
+              {g.source === "OWNER" && g.paidByEmployee?.user?.name
+                ? ` (${g.paidByEmployee.user.name})`
+                : ""}
+            </span>
+            {g.scope === "PERSONAL" && (
+              <>
+                <span className="text-gray-300">·</span>
+                <span className="rounded-full bg-gray-100 dark:bg-gray-800 px-1.5 py-0.2 text-[10px] font-semibold text-gray-600 dark:text-gray-300">
+                  Personal
+                </span>
+              </>
+            )}
             {g.supplier && (
               <>
                 <span className="text-gray-300">·</span>
@@ -393,7 +414,14 @@ export default function GastosClient() {
                 {ORIGENES.map((o) => (
                   <button
                     key={o.valor}
-                    onClick={() => setForm({ ...form, source: o.valor })}
+                    type="button"
+                    onClick={() =>
+                      setForm({
+                        ...form,
+                        source: o.valor,
+                        paidByEmployeeId: o.valor === "OWNER" ? form.paidByEmployeeId : null,
+                      })
+                    }
                     className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border px-2 text-sm font-semibold transition-colors ${
                       form.source === o.valor
                         ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-900/20 dark:text-brand-400"
@@ -405,6 +433,51 @@ export default function GastosClient() {
                     <span className="hidden sm:inline">{o.etiqueta}</span>
                   </button>
                 ))}
+              </div>
+            </div>
+
+            {form.source === "OWNER" && miembros.length > 0 && (
+              <div>
+                <Label className="mb-1 block text-sm font-medium">¿Quién puso el dinero?</Label>
+                <Select
+                  options={[
+                    { value: "", label: "Sin especificar" },
+                    ...miembros.map((m) => ({ value: m.id, label: m.name })),
+                  ]}
+                  value={form.paidByEmployeeId ?? ""}
+                  onChange={(v) => setForm({ ...form, paidByEmployeeId: v || null })}
+                />
+                <p className="mt-1 text-xs text-gray-400">
+                  Sirve para calcular reembolsos automáticamente en el Estado de Cuenta de Socias.
+                </p>
+              </div>
+            )}
+
+            <div>
+              <Label className="mb-1 block text-sm font-medium">Alcance del gasto</Label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, scope: "SHARED" })}
+                  className={`min-h-10 rounded-lg border px-3 text-xs sm:text-sm font-semibold transition-colors ${
+                    (form.scope ?? "SHARED") === "SHARED"
+                      ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-900/20 dark:text-brand-400"
+                      : "border-gray-200 text-gray-500 hover:bg-gray-50 dark:border-white/10"
+                  }`}
+                >
+                  Compartido (local)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, scope: "PERSONAL" })}
+                  className={`min-h-10 rounded-lg border px-3 text-xs sm:text-sm font-semibold transition-colors ${
+                    form.scope === "PERSONAL"
+                      ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-900/20 dark:text-brand-400"
+                      : "border-gray-200 text-gray-500 hover:bg-gray-50 dark:border-white/10"
+                  }`}
+                >
+                  Personal (no se divide)
+                </button>
               </div>
             </div>
 

@@ -240,7 +240,13 @@ export async function calcularNomina(businessId: string, fechaReferencia: Date) 
     prisma.employee.findMany({
       // `inPayroll` y no `bookable`: quien atiende no necesariamente cobra
       // aqui, y quien cobra no necesariamente atiende.
-      where: { businessId, active: true, inPayroll: true, user: { active: true } },
+      where: {
+        businessId,
+        active: true,
+        inPayroll: true,
+        compensationType: "EMPLOYEE",
+        user: { active: true },
+      },
       include: { user: true },
     }),
     prisma.sale.findMany({

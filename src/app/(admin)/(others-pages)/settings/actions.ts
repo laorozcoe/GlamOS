@@ -151,22 +151,41 @@ export async function getBusinessSettings() {
   const businessCtx = await requireBusiness(["ADMIN"]);
   if (!businessCtx) throw new Error("No business found");
 
-  const business = await prisma.business.findUnique({
-    where: { id: businessCtx.id },
-    include: {
-      terminals: {
-        where: { active: true },
-        orderBy: { createdAt: 'asc' }
-      }
-    }
-  });
+  const [business, employees] = await Promise.all([
+    prisma.business.findUnique({
+      where: { id: businessCtx.id },
+      include: {
+        terminals: {
+          where: { active: true },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+    }),
+    prisma.employee.findMany({
+      where: { businessId: businessCtx.id, active: true, user: { active: true } },
+      select: {
+        id: true,
+        compensationType: true,
+        user: { select: { name: true, lastName: true } },
+      },
+      orderBy: { createdAt: 'asc' },
+    }),
+  ]);
 
   // themeColors requires a raw query until prisma generate runs (DLL locked by dev server)
   const raw = await prisma.$queryRaw<{ themeColors: unknown }[]>`
     SELECT "themeColors" FROM "Business" WHERE id = ${businessCtx.id}
   `;
 
-  return { ...business, themeColors: raw[0]?.themeColors ?? null };
+  return {
+    ...business,
+    themeColors: raw[0]?.themeColors ?? null,
+    employees: employees.map((e) => ({
+      id: e.id,
+      name: `${e.user.name} ${e.user.lastName}`.trim(),
+      compensationType: e.compensationType,
+    })),
+  };
 }
 
 export async function updateThemeColors(themeColors: Record<string, string>) {
@@ -186,7 +205,12 @@ export async function updateBusinessSettings(data: any) {
   const businessCtx = await requireBusiness(["ADMIN"]);
   if (!businessCtx) throw new Error("No business found");
 
-  const { name, phone, email, address, mpAccessToken, mpStoreId, mpWebhookSecret, mpAccounts, openHour, closeHour, weekStartDay, lateToleranceMinutes, askDepositOnBooking } = data;
+  const {
+    name, phone, email, address, mpAccessToken, mpStoreId, mpWebhookSecret, mpAccounts,
+    openHour, closeHour, weekStartDay, lateToleranceMinutes, askDepositOnBooking, productRevenuePool,
+  } = data;
+
+  const validPool = productRevenuePool === "SELLER" ? "SELLER" : "SHARED_POOL";
 
   const updated = await prisma.business.update({
     where: { id: businessCtx.id },
@@ -206,6 +230,7 @@ export async function updateBusinessSettings(data: any) {
       // quien llega temprano, y dos horas ya no es tolerancia.
       lateToleranceMinutes: Math.min(120, Math.max(0, Number(lateToleranceMinutes) || 0)),
       askDepositOnBooking: !!askDepositOnBooking,
+      productRevenuePool: validPool,
     },
     select: {
       id: true,
@@ -219,6 +244,7 @@ export async function updateBusinessSettings(data: any) {
       weekStartDay: true,
       lateToleranceMinutes: true,
       askDepositOnBooking: true,
+      productRevenuePool: true,
     },
   });
 
@@ -239,6 +265,7 @@ export async function getActiveTerminals() {
       businessId: true,
       name: true,
       posId: true,
+      employeeId: true,
       isDefault: true,
       active: true,
     },
@@ -249,6 +276,16 @@ export async function getActiveTerminals() {
 export async function savePaymentTerminals(terminals: any[]) {
   const businessCtx = await requireBusiness(["ADMIN"]);
   if (!businessCtx) throw new Error("No business found");
+
+  // Validar que cualquier employeeId asignado pertenezca a este salón
+  const validEmployeeIds = new Set(
+    (
+      await prisma.employee.findMany({
+        where: { businessId: businessCtx.id, active: true },
+        select: { id: true },
+      })
+    ).map((e) => e.id)
+  );
 
   // Soft delete all active terminals not in the payload
   const incomingIds = terminals.map((t) => t.id).filter(Boolean);
@@ -264,6 +301,11 @@ export async function savePaymentTerminals(terminals: any[]) {
   // Upsert the remaining (siempre acotado por businessId para impedir IDOR entre salones)
   for (const t of terminals) {
     const cleanPosId = String(t.posId || "").trim();
+    const assignedEmployeeId =
+      t.employeeId && validEmployeeIds.has(String(t.employeeId))
+        ? String(t.employeeId)
+        : null;
+
     if (t.id) {
        const { count } = await prisma.paymentTerminal.updateMany({
          where: { id: t.id, businessId: businessCtx.id },
@@ -271,6 +313,7 @@ export async function savePaymentTerminals(terminals: any[]) {
            name: t.name,
            posId: cleanPosId,
            mpAccessToken: t.mpAccessToken || null,
+           employeeId: assignedEmployeeId,
            isDefault: !!t.isDefault
          }
        });
@@ -284,6 +327,7 @@ export async function savePaymentTerminals(terminals: any[]) {
            name: t.name,
            posId: cleanPosId,
            mpAccessToken: t.mpAccessToken || null,
+           employeeId: assignedEmployeeId,
            isDefault: !!t.isDefault
          }
        });

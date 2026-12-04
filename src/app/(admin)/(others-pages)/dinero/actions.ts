@@ -4,7 +4,8 @@ import prisma from "@/lib/prisma2";
 import { requireSession, requireBusiness } from "@/lib/session";
 import { revalidatePath } from "next/cache";
 import { rangoSemana } from "@/lib/periodo";
-import type { ExpenseSource } from "@prisma/client";
+import { calcularReparto } from "@/lib/reparto";
+import type { ExpenseSource, ExpenseScope } from "@prisma/client";
 
 /** Categorías con las que arranca un salón que nunca capturó un gasto. */
 const CATEGORIAS_INICIALES = [
@@ -24,6 +25,8 @@ export type DatosGasto = {
   /** "YYYY-MM-DD" */
   date: string;
   source: ExpenseSource;
+  scope?: ExpenseScope;
+  paidByEmployeeId?: string | null;
   supplier?: string | null;
   invoiceRef?: string | null;
   notes?: string | null;
@@ -43,11 +46,16 @@ function limpiar(datos: DatosGasto) {
   if (amount <= 0) throw new Error("El monto debe ser mayor a cero.");
   if (!datos.date) throw new Error("El gasto necesita una fecha.");
 
+  const source: ExpenseSource = datos.source ?? "CASH";
+  const scope: ExpenseScope = datos.scope === "PERSONAL" ? "PERSONAL" : "SHARED";
+
   return {
     concept,
     amount,
     date: deTexto(datos.date),
-    source: datos.source ?? "CASH",
+    source,
+    scope,
+    paidByEmployeeId: source === "OWNER" ? (datos.paidByEmployeeId || null) : null,
     categoryId: datos.categoryId || null,
     supplier: datos.supplier?.trim() || null,
     invoiceRef: datos.invoiceRef?.trim() || null,
@@ -94,6 +102,24 @@ export async function createExpenseCategory(name: string) {
   return creada;
 }
 
+export async function getExpenseMembers() {
+  const business = await requireBusiness(["ADMIN", "RECEPTION"]);
+  const rows = await prisma.employee.findMany({
+    where: { businessId: business.id, active: true, user: { active: true } },
+    select: {
+      id: true,
+      compensationType: true,
+      user: { select: { name: true, lastName: true } },
+    },
+    orderBy: { createdAt: "asc" },
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    name: `${r.user.name} ${r.user.lastName}`.trim(),
+    compensationType: r.compensationType,
+  }));
+}
+
 export async function getExpenses(desde: string, hasta: string) {
   const business = await requireBusiness(["ADMIN", "RECEPTION"]);
 
@@ -106,6 +132,12 @@ export async function getExpenses(desde: string, hasta: string) {
     include: {
       category: true,
       createdBy: {
+        select: {
+          id: true,
+          user: { select: { id: true, name: true, lastName: true } },
+        },
+      },
+      paidByEmployee: {
         select: {
           id: true,
           user: { select: { id: true, name: true, lastName: true } },
@@ -125,10 +157,20 @@ async function assertExpenseCategoryBelongs(businessId: string, categoryId?: str
   if (!cat) throw new Error("La categoría de gasto no pertenece a este salón.");
 }
 
+async function assertEmployeeBelongsToBusiness(businessId: string, employeeId?: string | null) {
+  if (!employeeId) return;
+  const emp = await prisma.employee.findFirst({
+    where: { id: employeeId, businessId, active: true },
+    select: { id: true },
+  });
+  if (!emp) throw new Error("La persona seleccionada no pertenece a este salón.");
+}
+
 export async function createExpense(datos: DatosGasto) {
   const ctx = await requireSession(["ADMIN", "RECEPTION"]);
   const limpio = limpiar(datos);
   await assertExpenseCategoryBelongs(ctx.business.id, limpio.categoryId);
+  await assertEmployeeBelongsToBusiness(ctx.business.id, limpio.paidByEmployeeId);
 
   const creado = await prisma.expense.create({
     data: { ...limpio, businessId: ctx.business.id, createdById: ctx.employeeId },
@@ -142,6 +184,7 @@ export async function updateExpense(id: string, datos: DatosGasto) {
   const business = await requireBusiness(["ADMIN"]);
   const limpio = limpiar(datos);
   await assertExpenseCategoryBelongs(business.id, limpio.categoryId);
+  await assertEmployeeBelongsToBusiness(business.id, limpio.paidByEmployeeId);
 
   // El where lleva businessId ademas del id: una Server Action es un endpoint
   // publico y sin eso bastaria con mandar el id de un gasto de otro salon.
@@ -397,4 +440,10 @@ export async function getAnticiposPendientes() {
     vencidos: detalle.filter((d) => d.vencida).length,
     detalle,
   };
+}
+
+/** Estado de cuenta de copropietarias y renta por silla en el periodo seleccionado. */
+export async function getRepartoSocias(desde: string, hasta: string) {
+  const business = await requireBusiness(["ADMIN"]);
+  return calcularReparto(business.id, desde, hasta);
 }

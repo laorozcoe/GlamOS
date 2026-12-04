@@ -10,7 +10,52 @@ import { horarioVacio, normalizarHorario, type Horario } from "@/lib/horario";
 import Select from "@/components/form/Select";
 import Switch from "@/components/form/switch/Switch"; // ADDED SWITCH
 import { createEmployee, updateEmployee, deleteEmployee } from "./actions";
-import { TrashIcon, User, Mail, Shield, DollarSign, CheckCircle, XCircle, Edit } from "lucide-react";
+import { TrashIcon, User, Mail, CheckCircle, XCircle, Edit } from "lucide-react";
+import { toast } from "react-toastify";
+
+type CompType = "EMPLOYEE" | "CHAIR_RENTAL" | "PARTNER";
+type RentPeriod = "WEEKLY" | "BIWEEKLY" | "MONTHLY";
+
+const RENT_PERIOD_SHORT: Record<string, string> = {
+  WEEKLY: "sem",
+  BIWEEKLY: "qna",
+  MONTHLY: "mes",
+};
+
+function renderSchemeBadge(user: any) {
+  const type: CompType = user.compensationType || "EMPLOYEE";
+  if (type === "PARTNER") {
+    const shareText = user.partnerShare != null ? `${user.partnerShare}%` : "Partes iguales";
+    return (
+      <span className="inline-flex rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-semibold text-purple-700 dark:bg-purple-900/30 dark:text-purple-300">
+        Copropietaria · {shareText}
+      </span>
+    );
+  }
+  if (type === "CHAIR_RENTAL") {
+    const parts: string[] = [];
+    if (Number(user.chairRentAmount) > 0) {
+      parts.push(`$${Number(user.chairRentAmount).toLocaleString()}/${RENT_PERIOD_SHORT[user.chairRentPeriod] || "sem"}`);
+    }
+    if (Number(user.chairRentPercent) > 0) {
+      parts.push(`${user.chairRentPercent}%`);
+    }
+    return (
+      <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+        Renta silla{parts.length ? ` · ${parts.join(" + ")}` : ""}
+      </span>
+    );
+  }
+  return user.inPayroll ? (
+    <span className="inline-flex rounded-full bg-success-50 px-2.5 py-0.5 text-xs font-semibold text-success-700 dark:bg-success-900/25 dark:text-success-300">
+      Empleada · Nómina
+    </span>
+  ) : (
+    <span className="inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+      Empleada
+    </span>
+  );
+}
 
 interface EmployeeClientProps {
   users: any[];
@@ -30,6 +75,11 @@ export default function EmployeeClient({ users }: EmployeeClientProps) {
     password: "",
     phone: "",
     role: "RECEPTION",
+    compensationType: "EMPLOYEE" as CompType,
+    partnerShare: "" as string | number,
+    chairRentAmount: 0 as string | number,
+    chairRentPeriod: "WEEKLY" as RentPeriod,
+    chairRentPercent: 0 as string | number,
     commission: 0,
     baseSalary: 0,
     hasPayroll: false,
@@ -55,6 +105,11 @@ export default function EmployeeClient({ users }: EmployeeClientProps) {
       password: "",
       phone: "",
       role: "RECEPTION",
+      compensationType: "EMPLOYEE",
+      partnerShare: "",
+      chairRentAmount: 0,
+      chairRentPeriod: "WEEKLY",
+      chairRentPercent: 0,
       commission: 0,
       baseSalary: 0,
       hasPayroll: false,
@@ -66,23 +121,24 @@ export default function EmployeeClient({ users }: EmployeeClientProps) {
 
   const openEditEmployee = (user: any) => {
     setEditingUserId(user.id);
+    const membership = user.membership || user.employee;
     setFormData({
       name: user.name || "",
       lastName: user.lastName || "",
       email: user.email || user.username || "",
       password: "", // Contraseña vacía por seguridad
-      phone: user.phone || user.employee?.phone || "",
+      phone: user.phone || membership?.phone || "",
       role: user.role || "RECEPTION",
-      commission: user.employee?.commission || 0,
-      baseSalary: user.employee?.baseSalary || 0,
-      // Los dos campos que hasta ahora eran uno solo. Antes esto leia
-       // `user.employee.active`, que es una tercera cosa: si la membresia
-       // sigue vigente en el salon.
+      compensationType: (user.compensationType || membership?.compensationType || "EMPLOYEE") as CompType,
+      partnerShare: user.partnerShare ?? membership?.partnerShare ?? "",
+      chairRentAmount: user.chairRentAmount ?? membership?.chairRentAmount ?? 0,
+      chairRentPeriod: (user.chairRentPeriod || membership?.chairRentPeriod || "WEEKLY") as RentPeriod,
+      chairRentPercent: user.chairRentPercent ?? membership?.chairRentPercent ?? 0,
+      commission: membership?.commission || 0,
+      baseSalary: membership?.baseSalary || 0,
       hasPayroll: !!user.inPayroll,
       bookable: !!user.bookable,
-      // Si la persona todavia no tiene horario nuevo, se arma con las cuatro
-      // columnas viejas para no llegar a la pantalla en blanco.
-      workSchedule: normalizarHorario(user.employee?.workSchedule, user.employee),
+      workSchedule: normalizarHorario(user.workSchedule || membership?.workSchedule, membership),
     });
     setIsOpen(true);
   };
@@ -93,13 +149,15 @@ export default function EmployeeClient({ users }: EmployeeClientProps) {
     try {
       if (editingUserId) {
         await updateEmployee(editingUserId, formData);
+        toast.success("Integrante actualizado.");
       } else {
         await createEmployee(formData);
+        toast.success("Integrante registrado.");
       }
       setIsOpen(false);
-    } catch (error) {
+    } catch (error: any) {
       console.error(error);
-      alert(editingUserId ? "Error al actualizar el usuario." : "Error al crear el usuario.");
+      toast.error(error?.message || (editingUserId ? "Error al actualizar el usuario." : "Error al crear el usuario."));
     } finally {
       setLoading(false);
     }
@@ -114,9 +172,10 @@ export default function EmployeeClient({ users }: EmployeeClientProps) {
       setIsDisableConfirmOpen(false);
       setIsDisableFinalConfirmOpen(false);
       setIsOpen(false);
-    } catch (error) {
+      toast.success("Integrante dado de baja.");
+    } catch (error: any) {
       console.error(error);
-      alert("Error al eliminar el usuario.");
+      toast.error(error?.message || "Error al eliminar el usuario.");
     } finally {
       setLoading(false);
     }
@@ -154,21 +213,11 @@ export default function EmployeeClient({ users }: EmployeeClientProps) {
                   <Edit className="w-4 h-4" />
                 </Button>
                   </div>
-                  <div className="flex items-center justify-between gap-2 text-sm mt-5 ">
-                    <span className="inline-flex rounded-full bg-brand-50 px-2 py-1 text-xs font-semibold text-brand-700 dark:bg-brand-900/30 dark:text-brand-400">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm mt-3">
+                    <span className="inline-flex rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700 dark:bg-brand-900/30 dark:text-brand-400">
                       {user.role}
                     </span>
-                    {user.employee && user.employee.active ? (
-                      <span className="inline-flex items-center text-success-600 font-medium ">
-                        <CheckCircle className="w-3 h-3 mr-1" />
-                        Activo
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center text-gray-400">
-                        <XCircle className="w-3 h-3 mr-1" />
-                        Inactivo
-                      </span>
-                    )}
+                    {renderSchemeBadge(user)}
                   </div>
                 </div>
                
@@ -215,7 +264,7 @@ export default function EmployeeClient({ users }: EmployeeClientProps) {
                 <th className="px-5 py-3 text-left text-sm font-medium tracking-wider text-gray-500">Nombre</th>
                 <th className="px-5 py-3 text-left text-sm font-medium tracking-wider text-gray-500">Email</th>
                 <th className="px-5 py-3 text-left text-sm font-medium tracking-wider text-gray-500">Rol</th>
-                <th className="px-5 py-3 text-left text-sm font-medium tracking-wider text-gray-500">Nómina Activa</th>
+                <th className="px-5 py-3 text-left text-sm font-medium tracking-wider text-gray-500">Esquema</th>
                 <th className="px-5 py-3 text-left text-sm font-medium tracking-wider text-gray-500">Sueldo Base</th>
                 <th className="px-5 py-3 text-left text-sm font-medium tracking-wider text-gray-500">Comisión</th>
               </tr>
@@ -237,17 +286,13 @@ export default function EmployeeClient({ users }: EmployeeClientProps) {
                     </span>
                   </td>
                   <td className="whitespace-nowrap px-5 py-4 text-sm">
-                    {user.employee && user.employee.active ? (
-                      <span className="inline-flex rounded-full bg-success-50 px-2 py-1 text-xs font-semibold text-success-700">Sí</span>
-                    ) : (
-                      <span className="inline-flex rounded-full bg-gray-100 px-2 py-1 text-xs font-semibold text-gray-500">No</span>
-                    )}
+                    {renderSchemeBadge(user)}
                   </td>
                   <td className="whitespace-nowrap px-5 py-4 text-sm text-gray-500">
-                    {user.employee && user.employee.active ? `$${user.employee.baseSalary}` : "-"}
+                    {user.compensationType === "EMPLOYEE" && user.employee && user.employee.active ? `$${user.employee.baseSalary}` : "-"}
                   </td>
                   <td className="whitespace-nowrap px-5 py-4 text-sm text-gray-500">
-                    {user.employee && user.employee.active ? `${user.employee.commission}%` : "-"}
+                    {user.compensationType === "EMPLOYEE" && user.employee && user.employee.active ? `${user.employee.commission}%` : "-"}
                   </td>
                 </tr>
               ))}
@@ -357,49 +402,171 @@ export default function EmployeeClient({ users }: EmployeeClientProps) {
               />
             </div>
 
-            <div className="flex items-center justify-between mb-4">
-              <div className="pr-4">
-                <h4 className="font-semibold text-gray-700 dark:text-gray-300">Entra a la nómina</h4>
-                <p className="text-xs text-gray-500">Aparece en la nómina de cada periodo con sueldo base, comisiones y bonos.</p>
+            {/* Esquema económico unificado: Empleada / Copropietaria / Renta por silla */}
+            <div className="mb-4">
+              <h4 className="font-semibold text-gray-700 dark:text-gray-300 mb-1">Esquema económico</h4>
+              <p className="text-xs text-gray-500 mb-2.5">
+                Define cómo participa esta persona en ingresos, nómina o gastos compartidos del salón.
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { id: "EMPLOYEE", label: "Empleada" },
+                    { id: "PARTNER", label: "Copropietaria" },
+                    { id: "CHAIR_RENTAL", label: "Renta silla" },
+                  ] as const
+                ).map((opt) => {
+                  const active = formData.compensationType === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          compensationType: opt.id,
+                          hasPayroll: opt.id === "EMPLOYEE" ? prev.hasPayroll : false,
+                        }))
+                      }
+                      className={`min-h-11 rounded-xl border px-2 text-xs sm:text-sm font-bold transition-colors ${
+                        active
+                          ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-300"
+                          : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
-              <Switch
-                label={formData.hasPayroll ? "Sí" : "No"}
-                defaultChecked={formData.hasPayroll}
-                onChange={(checked) => setFormData((prev) => ({ ...prev, hasPayroll: checked }))}
-              />
             </div>
 
-            {formData.hasPayroll && (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 rounded-lg bg-gray-50 p-4 dark:bg-white/2">
-                <div>
-                  <Label>Sueldo Base (Semanal)</Label>
-                  <div className="relative mt-1">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">$</span>
-                    <Input
-                      type="number"
-                      name="baseSalary"
-                      min="0"
-                      className="pl-8"
-                      value={formData.baseSalary}
-                      onChange={handleChange}
-                    />
+            {formData.compensationType === "EMPLOYEE" && (
+              <>
+                <div className="flex items-center justify-between mb-4">
+                  <div className="pr-4">
+                    <h4 className="font-semibold text-gray-700 dark:text-gray-300">Entra a la nómina</h4>
+                    <p className="text-xs text-gray-500">Aparece en la nómina de cada periodo con sueldo base, comisiones y bonos.</p>
+                  </div>
+                  <Switch
+                    key={`payroll-${editingUserId || "new"}-${formData.compensationType}`}
+                    label={formData.hasPayroll ? "Sí" : "No"}
+                    defaultChecked={formData.hasPayroll}
+                    onChange={(checked) => setFormData((prev) => ({ ...prev, hasPayroll: checked }))}
+                  />
+                </div>
+
+                {formData.hasPayroll && (
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200/80 dark:border-gray-800 p-4">
+                    <div>
+                      <Label>Sueldo Base (Semanal)</Label>
+                      <div className="relative mt-1">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">$</span>
+                        <Input
+                          type="number"
+                          name="baseSalary"
+                          min="0"
+                          className="pl-8"
+                          value={formData.baseSalary}
+                          onChange={handleChange}
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <Label>Comisión por Trabajo</Label>
+                      <div className="relative mt-1">
+                        <Input
+                          type="number"
+                          name="commission"
+                          className="pr-8"
+                          min="0"
+                          max="100"
+                          value={formData.commission}
+                          onChange={handleChange}
+                        />
+                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500">%</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            {formData.compensationType === "PARTNER" && (
+              <div className="rounded-xl bg-purple-50/70 dark:bg-purple-950/25 border border-purple-200/80 dark:border-purple-900/50 p-4 space-y-2">
+                <Label>Participación en gastos y fondo común (%)</Label>
+                <div className="relative">
+                  <Input
+                    type="number"
+                    name="partnerShare"
+                    min="0"
+                    max="100"
+                    step={0.01}
+                    placeholder="Automático (partes iguales)"
+                    className="pr-8 bg-white dark:bg-gray-900"
+                    value={formData.partnerShare}
+                    onChange={handleChange}
+                  />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500">%</span>
+                </div>
+                <p className="text-xs text-purple-800/80 dark:text-purple-300/80">
+                  Se queda con el 100% de sus servicios netos y absorbe su parte de gastos compartidos. Déjalo vacío para dividir en partes iguales automáticamente (ej. 33.33% entre 3 socias).
+                </p>
+              </div>
+            )}
+
+            {formData.compensationType === "CHAIR_RENTAL" && (
+              <div className="rounded-xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200/80 dark:border-amber-900/50 p-4 space-y-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <Label>Cuota de renta</Label>
+                    <div className="relative mt-1">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">$</span>
+                      <Input
+                        type="number"
+                        name="chairRentAmount"
+                        min="0"
+                        className="pl-8 bg-white dark:bg-gray-900"
+                        value={formData.chairRentAmount}
+                        onChange={handleChange}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <Label>Frecuencia</Label>
+                    <div className="mt-1">
+                      <Select
+                        name="chairRentPeriod"
+                        value={formData.chairRentPeriod}
+                        onChange={(val) => handleSelectChange("chairRentPeriod", val)}
+                        options={[
+                          { label: "Semanal", value: "WEEKLY" },
+                          { label: "Quincenal", value: "BIWEEKLY" },
+                          { label: "Mensual", value: "MONTHLY" },
+                        ]}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <Label>% opcional sobre servicios</Label>
+                    <div className="relative mt-1">
+                      <Input
+                        type="number"
+                        name="chairRentPercent"
+                        min="0"
+                        max="100"
+                        step={0.5}
+                        className="pr-8 bg-white dark:bg-gray-900"
+                        value={formData.chairRentPercent}
+                        onChange={handleChange}
+                      />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500">%</span>
+                    </div>
                   </div>
                 </div>
-                <div>
-                  <Label>Comisión por Trabajo</Label>
-                  <div className="relative mt-1">
-                    <Input
-                      type="number"
-                      name="commission"
-                      className="pr-8"
-                      min="0"
-                      max="100"
-                      value={formData.commission}
-                      onChange={handleChange}
-                    />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500">%</span>
-                  </div>
-                </div>
+                <p className="text-xs text-amber-900/80 dark:text-amber-300/80">
+                  Se queda con el 100% de sus servicios netos menos la renta acordada (puedes usar solo cuota fija, solo porcentaje, o ambos).
+                </p>
               </div>
             )}
           </div>

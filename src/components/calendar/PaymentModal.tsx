@@ -129,6 +129,8 @@ interface PaymentModalProps {
   anticipado?: number;
   onFinalize: (paymentData: any) => void;
   cartItems?: { serviceId?: string | null; price: number }[];
+  /** Especialista de la cita/venta: si tiene terminal MP asignada, se preselecciona sola. */
+  employeeId?: string | null;
 }
 
 export const PaymentModal: React.FC<PaymentModalProps> = ({
@@ -138,6 +140,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   anticipado = 0,
   onFinalize,
   cartItems = [],
+  employeeId = null,
 }) => {
   const business = useBusiness();
 
@@ -264,8 +267,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           if (t.length === 1) {
             setSelectedTerminalId(t[0].id);
           } else if (t.length > 1) {
+            // Prioridad: terminal asignada a la especialista de la cita -> terminal principal -> primera
+            const own = employeeId ? t.find((x: any) => x.employeeId === employeeId) : null;
             const def = t.find((x: any) => x.isDefault);
-            setSelectedTerminalId(def ? def.id : t[0].id);
+            setSelectedTerminalId(own ? own.id : def ? def.id : t[0].id);
           } else {
             setSelectedTerminalId("");
           }

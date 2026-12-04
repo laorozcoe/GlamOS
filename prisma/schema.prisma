@@ -49,6 +49,8 @@ model Business {
   lateToleranceMinutes Int   @default(10)
   /// Si al guardar una cita se pregunta por el anticipo.
   askDepositOnBooking  Boolean @default(false)
+  /// Destino del ingreso por venta de productos de mostrador (fondo común vs quien vendió).
+  productRevenuePool   ProductRevenuePool @default(SHARED_POOL)
   themeColors       Json?    // CSS custom property overrides: { "--color-brand-500": "#66bb6a", ... }
 
   // 💳 Configuración Mercado Pago
@@ -81,15 +83,19 @@ model PaymentTerminal {
   name        String   // Ej: "Caja Principal", "Barra"
   posId       String   // ID en Mercado Pago
   mpAccessToken String? // Token específico de esta terminal (si es de otra cuenta)
+  /// Especialista/socia dueña de esta terminal (opcional). Al cobrarle se preselecciona sola.
+  employeeId  String?
   isDefault   Boolean  @default(false)
   active      Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  business    Business @relation(fields: [businessId], references: [id])
+  business    Business  @relation(fields: [businessId], references: [id])
+  employee    Employee? @relation(fields: [employeeId], references: [id], onDelete: SetNull)
   payments    Payment[]
 
   @@index([businessId, active])
+  @@index([businessId, employeeId])
 }
 
 //////////////////////
@@ -132,6 +138,37 @@ enum Role {
   EMPLOYEE
 }
 
+/// Esquema económico de cada integrante dentro del salón.
+/// Vive en Employee (no en Business) para soportar salones híbridos sin fricción.
+enum CompensationType {
+  /// Empleada con sueldo base + comisión + bonos (nómina semanal).
+  EMPLOYEE
+  /// Renta por silla: 100% de sus servicios netos menos cuota o % de silla.
+  CHAIR_RENTAL
+  /// Copropietaria/socia: 100% de sus servicios netos menos su % de gastos compartidos.
+  PARTNER
+}
+
+enum RentPeriod {
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
+}
+
+enum ProductRevenuePool {
+  /// La venta de productos entra al fondo común del salón (por defecto).
+  SHARED_POOL
+  /// La venta de productos se acredita a quien la registró/vendió.
+  SELLER
+}
+
+enum ExpenseScope {
+  /// Gasto operativo del local: se divide entre copropietarias según su %.
+  SHARED
+  /// Gasto particular de una persona: no se divide entre el resto.
+  PERSONAL
+}
+
 //////////////////////
 // 👥 EMPLEADOS
 //////////////////////
@@ -171,6 +208,16 @@ model Employee {
   /// aparecer en la agenda. Hasta la fase 6 los dos eran el mismo campo.
   inPayroll   Boolean  @default(true)
 
+  /// Esquema económico en este salón: Empleada, Renta por silla o Copropietaria.
+  compensationType CompensationType @default(EMPLOYEE)
+  /// % de participación de la copropietaria en gastos/fondo común (null = partes iguales).
+  partnerShare     Float?
+  /// Cuota fija de renta de silla (solo aplica si compensationType = CHAIR_RENTAL).
+  chairRentAmount  Float      @default(0)
+  chairRentPeriod  RentPeriod @default(WEEKLY)
+  /// Porcentaje opcional sobre servicios en renta por silla (0 = solo cuota fija).
+  chairRentPercent Float      @default(0)
+
   business     Business      @relation(fields: [businessId], references: [id])
   user         User          @relation(fields: [userId], references: [id])
   notifications Notification[]
@@ -184,7 +231,9 @@ model Employee {
   bonusAwardsGranted BonusAward[] @relation("BonusAwardGrantedBy")
   payrollLines PayrollLine[]
   payrollPeriodsClosed PayrollPeriod[] @relation("PayrollClosedBy")
-  expensesCreated Expense[]
+  expensesCreated Expense[] @relation("ExpenseCreatedBy")
+  expensesPaid    Expense[] @relation("ExpensePaidBy")
+  terminals       PaymentTerminal[]
   
   /// Horario por dia: 7 entradas, el indice es el dia de la semana de
   /// JavaScript (0 = domingo). Cada una { trabaja, entrada, salida }.
@@ -1018,26 +1067,31 @@ model ExpenseCategory {
 }
 
 model Expense {
-  id          String        @id @default(uuid())
-  businessId  String
-  categoryId  String?
-  concept     String
-  amount      Float         @default(0)
-  date        DateTime      @db.Date
-  source      ExpenseSource @default(CASH)
-  supplier    String?
-  invoiceRef  String?
-  notes       String?
-  createdById String?
-  active      Boolean       @default(true)
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  id               String        @id @default(uuid())
+  businessId       String
+  categoryId       String?
+  concept          String
+  amount           Float         @default(0)
+  date             DateTime      @db.Date
+  source           ExpenseSource @default(CASH)
+  scope            ExpenseScope  @default(SHARED)
+  supplier         String?
+  invoiceRef       String?
+  notes            String?
+  createdById      String?
+  /// Quién puso el dinero de su bolsa cuando source = OWNER (para cuadrar reembolsos entre socias).
+  paidByEmployeeId String?
+  active           Boolean       @default(true)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
 
-  business  Business         @relation(fields: [businessId], references: [id])
-  category  ExpenseCategory? @relation(fields: [categoryId], references: [id])
-  createdBy Employee?        @relation(fields: [createdById], references: [id])
+  business       Business         @relation(fields: [businessId], references: [id])
+  category       ExpenseCategory? @relation(fields: [categoryId], references: [id])
+  createdBy      Employee?        @relation("ExpenseCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  paidByEmployee Employee?        @relation("ExpensePaidBy", fields: [paidByEmployeeId], references: [id], onDelete: SetNull)
 
   @@index([businessId, date])
+  @@index([businessId, paidByEmployeeId])
 }
 
 /// Un gasto que se repite. NO genera nada solo: es un atajo para capturar en

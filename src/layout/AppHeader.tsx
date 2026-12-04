@@ -18,6 +18,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "/customers": "Clientes",
   "/sales": "Ventas",
   "/dinero": "Dinero",
+  "/dinero/reparto": "Socias",
   "/dinero/gastos": "Gastos",
   "/dinero/depositos": "Depósitos MP",
   "/payroll": "Nómina",

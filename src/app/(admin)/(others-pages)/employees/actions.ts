@@ -22,16 +22,23 @@ function toUserShape(membership: any) {
   const { user, ...employee } = membership;
   return {
     ...user,
+    employeeId: employee.id,
     role: employee.role,
     phone: employee.phone ?? user.phone,
     /// Entra a nómina. Es lo que decide si se le ven sueldo y comisiones.
     inPayroll: employee.inPayroll,
     /// Aparece en la agenda. Antes los dos eran el mismo campo.
     bookable: employee.bookable,
-    // `employee` presente = tiene nómina. Antes eso se representaba con la
-    // ausencia de la fila; ahora todas las membresías existen y lo distingue
-    // `inPayroll`.
+    /// Esquema económico en este salón (EMPLOYEE | CHAIR_RENTAL | PARTNER)
+    compensationType: employee.compensationType ?? "EMPLOYEE",
+    partnerShare: employee.partnerShare ?? null,
+    chairRentAmount: employee.chairRentAmount ?? 0,
+    chairRentPeriod: employee.chairRentPeriod ?? "WEEKLY",
+    chairRentPercent: employee.chairRentPercent ?? 0,
+    workSchedule: employee.workSchedule ?? null,
+    // `employee` presente = tiene nómina (mantenemos compatibilidad con el UI previo).
     employee: employee.inPayroll ? employee : null,
+    membership: employee,
   };
 }
 
@@ -51,10 +58,35 @@ const SAFE_USER_SELECT = {
 const ALLOWED_ROLES = new Set(["ADMIN", "RECEPTION", "EMPLOYEE"] as const);
 type ValidRole = "ADMIN" | "RECEPTION" | "EMPLOYEE";
 
+const ALLOWED_COMP_TYPES = new Set(["EMPLOYEE", "CHAIR_RENTAL", "PARTNER"] as const);
+type ValidCompType = "EMPLOYEE" | "CHAIR_RENTAL" | "PARTNER";
+
+const ALLOWED_RENT_PERIODS = new Set(["WEEKLY", "BIWEEKLY", "MONTHLY"] as const);
+type ValidRentPeriod = "WEEKLY" | "BIWEEKLY" | "MONTHLY";
+
 function sanitizeRole(role: unknown): ValidRole {
   return typeof role === "string" && ALLOWED_ROLES.has(role as ValidRole)
     ? (role as ValidRole)
     : "RECEPTION";
+}
+
+function sanitizeCompType(val: unknown): ValidCompType {
+  return typeof val === "string" && ALLOWED_COMP_TYPES.has(val as ValidCompType)
+    ? (val as ValidCompType)
+    : "EMPLOYEE";
+}
+
+function sanitizeRentPeriod(val: unknown): ValidRentPeriod {
+  return typeof val === "string" && ALLOWED_RENT_PERIODS.has(val as ValidRentPeriod)
+    ? (val as ValidRentPeriod)
+    : "WEEKLY";
+}
+
+function sanitizePartnerShare(val: unknown): number | null {
+  if (val === null || val === undefined || val === "") return null;
+  const n = Number(val);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.min(100, Math.round(n * 100) / 100);
 }
 
 export async function getEmployees() {
@@ -77,7 +109,7 @@ export async function createEmployee(data: any) {
 
   const {
     name, lastName, username, email, password, role, commission, baseSalary, phone, hasPayroll, bookable,
-    workSchedule,
+    workSchedule, compensationType, partnerShare, chairRentAmount, chairRentPeriod, chairRentPercent,
   } = data;
 
   // ¿La persona ya existe en el sistema? Puede venir de otro salón: en ese
@@ -117,17 +149,23 @@ export async function createEmployee(data: any) {
   // Si el usuario ya existía NO se toca su contraseña: agregar a alguien a tu
   // salón no puede cambiarle la credencial con la que entra a otro.
 
+  const compType = sanitizeCompType(compensationType);
   const perfil = {
     phone,
-    commission: Number(commission) || 0,
-    baseSalary: Number(baseSalary) || 0,
+    commission: compType === "EMPLOYEE" ? (Number(commission) || 0) : 0,
+    baseSalary: compType === "EMPLOYEE" ? (Number(baseSalary) || 0) : 0,
     // Se normaliza en el servidor: el formulario es un endpoint publico y en
     // estas columnas ya habia quedado basura como "0", que la pantalla de
     // asistencia mostraba como "0 a. m.".
     workSchedule: normalizarHorario(workSchedule),
     role: sanitizeRole(role),
-    inPayroll: !!hasPayroll,
+    inPayroll: compType === "EMPLOYEE" ? !!hasPayroll : false,
     bookable: !!bookable,
+    compensationType: compType,
+    partnerShare: compType === "PARTNER" ? sanitizePartnerShare(partnerShare) : null,
+    chairRentAmount: compType === "CHAIR_RENTAL" ? Math.max(0, Number(chairRentAmount) || 0) : 0,
+    chairRentPeriod: compType === "CHAIR_RENTAL" ? sanitizeRentPeriod(chairRentPeriod) : "WEEKLY",
+    chairRentPercent: compType === "CHAIR_RENTAL" ? Math.min(100, Math.max(0, Number(chairRentPercent) || 0)) : 0,
     active: true,
   };
 
@@ -138,6 +176,7 @@ export async function createEmployee(data: any) {
   });
 
   revalidatePath("/employees");
+  revalidatePath("/dinero");
   return user;
 }
 
@@ -157,7 +196,7 @@ export async function updateEmployee(userId: string, data: any) {
 
   const {
     name, lastName, email, phone, role, commission, baseSalary, password, hasPayroll, bookable,
-    workSchedule,
+    workSchedule, compensationType, partnerShare, chairRentAmount, chairRentPeriod, chairRentPercent,
   } = data;
 
   const wantsPasswordChange = Boolean(password && String(password).trim() !== "");
@@ -215,21 +254,28 @@ export async function updateEmployee(userId: string, data: any) {
     throw e;
   }
 
+  const compType = sanitizeCompType(compensationType);
   await prisma.employee.update({
     where: { id: membership.id },
     data: {
       role: sanitizeRole(role),
       phone,
-      commission: Number(commission) || 0,
-      baseSalary: Number(baseSalary) || 0,
+      commission: compType === "EMPLOYEE" ? (Number(commission) || 0) : 0,
+      baseSalary: compType === "EMPLOYEE" ? (Number(baseSalary) || 0) : 0,
       workSchedule: normalizarHorario(workSchedule),
-      inPayroll: !!hasPayroll,
+      inPayroll: compType === "EMPLOYEE" ? !!hasPayroll : false,
       bookable: !!bookable,
+      compensationType: compType,
+      partnerShare: compType === "PARTNER" ? sanitizePartnerShare(partnerShare) : null,
+      chairRentAmount: compType === "CHAIR_RENTAL" ? Math.max(0, Number(chairRentAmount) || 0) : 0,
+      chairRentPeriod: compType === "CHAIR_RENTAL" ? sanitizeRentPeriod(chairRentPeriod) : "WEEKLY",
+      chairRentPercent: compType === "CHAIR_RENTAL" ? Math.min(100, Math.max(0, Number(chairRentPercent) || 0)) : 0,
       active: true,
     },
   });
 
   revalidatePath("/employees");
+  revalidatePath("/dinero");
   return { id: userId };
 }
 

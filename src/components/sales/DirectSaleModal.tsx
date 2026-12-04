@@ -553,6 +553,7 @@ export const DirectSaleModal = ({ isOpen, onClose }: { isOpen: boolean; onClose:
           total={cartTotal}
           onFinalize={handleFinalizeSale}
           cartItems={paymentCartItems}
+          employeeId={selectedEmployeeId || null}
         />
       )}
     </>

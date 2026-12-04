@@ -102,9 +102,11 @@ export default function SettingsClient() {
     closeHour: 18,
     weekStartDay: 1,
     lateToleranceMinutes: 10,
-    askDepositOnBooking: false
+    askDepositOnBooking: false,
+    productRevenuePool: "SHARED_POOL",
   });
   const [businessId, setBusinessId] = useState("");
+  const [employees, setEmployees] = useState<{ id: string; name: string; compensationType: string }[]>([]);
 
   // Terminals
   const [terminals, setTerminals] = useState<any[]>([]);
@@ -140,10 +142,12 @@ export default function SettingsClient() {
           closeHour: data.closeHour ?? 18,
           weekStartDay: data.weekStartDay ?? 1,
           lateToleranceMinutes: data.lateToleranceMinutes ?? 10,
-          askDepositOnBooking: data.askDepositOnBooking ?? false
+          askDepositOnBooking: data.askDepositOnBooking ?? false,
+          productRevenuePool: data.productRevenuePool || "SHARED_POOL",
         });
         setBusinessId(data.id || "");
         setTerminals(data.terminals || []);
+        setEmployees(data.employees || []);
         if (data.themeColors && typeof data.themeColors === "object" && !Array.isArray(data.themeColors)) {
           setThemeColors(data.themeColors as ThemeColors);
         }
@@ -277,7 +281,7 @@ export default function SettingsClient() {
     const friendly = device.id.split("__")[0]?.replace(/_/g, " ") || "Terminal";
     setTerminals([
       ...terminals,
-      { id: null, name: friendly, posId: device.id, mpAccessToken: device.sourceToken || "", isDefault: terminals.length === 0 },
+      { id: null, name: friendly, posId: device.id, mpAccessToken: device.sourceToken || "", employeeId: null, isDefault: terminals.length === 0 },
     ]);
     toast.success("Terminal agregada. No olvides Guardar Terminales.");
   };
@@ -321,7 +325,7 @@ export default function SettingsClient() {
   };
 
   const addTerminal = () => {
-    setTerminals([...terminals, { id: null, name: "", posId: "", mpAccessToken: "", isDefault: terminals.length === 0 }]);
+    setTerminals([...terminals, { id: null, name: "", posId: "", mpAccessToken: "", employeeId: null, isDefault: terminals.length === 0 }]);
   };
 
   const updateTerminal = (index: number, field: string, value: any) => {
@@ -511,6 +515,22 @@ export default function SettingsClient() {
                       </span>
                     </span>
                   </label>
+                </div>
+
+                <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-700">
+                  <Label className="mb-1 block text-xs font-medium text-gray-500">Ingreso por venta de productos (mostrador)</Label>
+                  <select
+                    name="productRevenuePool"
+                    value={formData.productRevenuePool}
+                    onChange={handleBaseChange}
+                    className="w-full text-sm h-10 rounded-lg border px-3 py-2 bg-gray-50 text-gray-800 border-gray-200 focus:border-brand-300 focus:ring-2 focus:ring-brand-500/10 dark:border-gray-600 dark:bg-gray-900 dark:text-white/90"
+                  >
+                    <option value="SHARED_POOL">Fondo común del salón (reparto entre socias)</option>
+                    <option value="SELLER">Se acredita a quien vendió el producto</option>
+                  </select>
+                  <p className="text-[11px] text-gray-400 mt-2 leading-tight">
+                    Define si las ventas directas de productos se reparten en el fondo común o suman al ingreso individual de quien registró la venta.
+                  </p>
                 </div>
               </div>
             </div>
@@ -704,9 +724,31 @@ export default function SettingsClient() {
                     <div>
                       <Label className="text-[10px] uppercase font-bold text-gray-500 mb-1">Cuenta Origen</Label>
                       <div className="w-full text-xs font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 px-3 py-2 rounded-lg truncate border border-blue-200 dark:border-blue-800">
-                        {t.mpAccessToken ? (formData.mpAccounts.find((a: any) => a.mpAccessToken === t.mpAccessToken)?.name || "Cuenta Externa") : "Desconocida"}
+                        {t.mpAccessToken ? (formData.mpAccounts.find((a: any) => a.mpAccessToken === t.mpAccessToken)?.name || "Cuenta Externa") : "Cuenta Principal"}
                       </div>
                     </div>
+                  </div>
+
+                  {/* Dueña / Especialista asignada a esta terminal */}
+                  <div>
+                    <Label className="text-[10px] uppercase font-bold text-gray-500 mb-1">
+                      Especialista / Socia dueña (opcional)
+                    </Label>
+                    <select
+                      value={t.employeeId || ""}
+                      onChange={(e) => updateTerminal(i, "employeeId", e.target.value || null)}
+                      className="w-full h-10 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 text-xs font-medium text-gray-800 dark:text-white"
+                    >
+                      <option value="">Compartida (sin asignar)</option>
+                      {employees.map((emp) => (
+                        <option key={emp.id} value={emp.id}>
+                          {emp.name}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[11px] text-gray-400 mt-1">
+                      Si la asignas, al cobrar una cita de esta persona se seleccionará automáticamente su terminal.
+                    </p>
                   </div>
                 </div>
 

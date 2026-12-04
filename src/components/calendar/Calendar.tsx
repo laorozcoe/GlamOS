@@ -560,6 +560,10 @@ export default function CalendarGrid() {
         anticipado={logic.anticipadoDeLaCita}
         onFinalize={logic.handleFinalizePayment}
         cartItems={logic.activeCartItems}
+        employeeId={
+          logic.selectedEmployee?.id ||
+          (typeof logic.selectedEmployee === "string" ? logic.selectedEmployee : null)
+        }
       />
 
       {/* NUEVO: MODAL DE DETALLE DE VENTA (Solo se abre si ESTÁ pagado) */}
