@@ -294,7 +294,14 @@ export async function deleteServiceCategoryPrisma(id, businessId) {
 //-------------------------Service------------------------------------------------
 //--------------------------------------------------------------------------------
 
-export async function createServicePrisma(businessId, categoryId, name, description, descriptionTicket, duration, price) {
+function sanitizeRetouchDays(val) {
+    if (val === null || val === undefined || val === "") return null;
+    const n = parseInt(String(val), 10);
+    if (!Number.isFinite(n) || n <= 0) return null;
+    return Math.min(365, n);
+}
+
+export async function createServicePrisma(businessId, categoryId, name, description, descriptionTicket, duration, price, retouchDays = null) {
     businessId = await assertBusinessId(businessId, ["ADMIN"]);
 
     const cat = await prisma.serviceCategory.findFirst({
@@ -312,6 +319,7 @@ export async function createServicePrisma(businessId, categoryId, name, descript
             descriptionTicket,
             duration,
             price,
+            retouchDays: sanitizeRetouchDays(retouchDays),
         },
     });
 }
@@ -323,7 +331,7 @@ export async function getServicesPrisma(businessId) {
     });
 }
 
-export async function updateServicePrisma(id, businessId, categoryId, name, description, descriptionTicket, duration, price) {
+export async function updateServicePrisma(id, businessId, categoryId, name, description, descriptionTicket, duration, price, retouchDays = undefined) {
     businessId = await assertBusinessId(businessId, ["ADMIN"]);
 
     if (categoryId) {
@@ -343,6 +351,7 @@ export async function updateServicePrisma(id, businessId, categoryId, name, desc
             descriptionTicket,
             duration,
             price,
+            ...(retouchDays !== undefined ? { retouchDays: sanitizeRetouchDays(retouchDays) } : {}),
         },
     });
 }
@@ -751,6 +760,8 @@ export async function getSalesPrisma(businessId) {
                 },
             },
             items: true,
+            client: { select: { id: true, name: true, phone: true, countryCode: true } },
+            appointment: { select: { id: true, guestName: true, guestPhone: true, countryCode: true } },
             coupon: { select: { id: true, code: true, name: true, category: true } },
             payments: { where: { active: true } },
         },
@@ -787,6 +798,8 @@ export async function getSaleByAppointmentPrisma(businessId, appointmentId) {
         },
         include: {
             items: true,
+            client: { select: { id: true, name: true, phone: true, countryCode: true } },
+            appointment: { select: { id: true, guestName: true, guestPhone: true, countryCode: true } },
             coupon: { select: { id: true, code: true, name: true, category: true } },
             payments: { where: { active: true } },
         },

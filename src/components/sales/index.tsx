@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Printer, Search, X } from "lucide-react";
+import { MessageCircle, Printer, Search, X } from "lucide-react";
 import { toast } from "react-toastify";
+import { buildDigitalTicketMessage, buildWhatsAppUrl } from "@/lib/whatsapp";
 
 import DataTable, { type Column } from "@/components/ui/table/DataTable";
 import Pagination from "@/components/tables/Pagination";
@@ -54,12 +55,13 @@ export default function SalesTable({ sales }: any) {
         return (sales || []).filter((sale: any) => {
             const folio = String(sale.folio ?? "").toLowerCase();
             const emp = `${sale.employee?.user?.name ?? ""} ${sale.employee?.user?.lastName ?? ""}`.toLowerCase();
+            const clientTxt = `${sale.client?.name ?? ""} ${sale.appointment?.guestName ?? ""}`.toLowerCase();
             const itemsText = (sale.items || []).map((i: any) => i.description || "").join(" ").toLowerCase();
             const methodsText = (sale.payments || [])
                 .map((p: any) => `${p.method || ""} ${methodLabels[p.method] || ""}`)
                 .join(" ")
                 .toLowerCase();
-            return folio.includes(q) || emp.includes(q) || itemsText.includes(q) || methodsText.includes(q);
+            return folio.includes(q) || emp.includes(q) || clientTxt.includes(q) || itemsText.includes(q) || methodsText.includes(q);
         });
     }, [sales, searchQuery]);
 
@@ -106,6 +108,43 @@ export default function SalesTable({ sales }: any) {
             console.error("Error reimprimiendo ticket de venta:", error);
             toast.error("No se pudo reimprimir el ticket.");
         }
+    };
+
+    const handleSendWhatsAppTicket = (sale: any) => {
+        const completedPayment = sale?.payments?.find((p: any) => p.status === "COMPLETED") || sale?.payments?.[0];
+        const paymentMethod =
+            (sale?.payments?.length || 0) > 1
+                ? "MÚLTIPLE"
+                : completedPayment?.method || null;
+
+        const items = (sale?.items || []).map((item: any) => ({
+            description: item.description || "Servicio",
+            quantity: Number(item.quantity || 1),
+            price: Number(item.price || 0),
+            couponCovered: Boolean(item.couponCovered),
+        }));
+        const totalFallback = items.reduce(
+            (acc: number, item: any) => acc + Number(item.price || 0) * Number(item.quantity || 1),
+            0
+        );
+        const clientName = sale.client?.name || sale.appointment?.guestName || null;
+        const phone = sale.client?.phone || sale.appointment?.guestPhone || null;
+        const cc = sale.client?.countryCode || sale.appointment?.countryCode || business?.countryCode || "MX";
+
+        const msg = buildDigitalTicketMessage({
+            businessName: business?.name || "GlamOS",
+            folio: sale.folio || sale.id?.slice(-6) || null,
+            dateStr: formatSaleDate(sale.createdAt),
+            clientName,
+            employeeName: employeeName(sale),
+            items,
+            subtotal: sale.subtotal ?? null,
+            discount: sale.discount ?? null,
+            total: Number(sale.total ?? totalFallback),
+            paymentMethod,
+        });
+        const url = buildWhatsAppUrl(phone, msg, cc);
+        window.open(url, "_blank", "noopener,noreferrer");
     };
 
     const handleOpenSaleDetail = (sale: any) => {
@@ -165,18 +204,31 @@ export default function SalesTable({ sales }: any) {
             // En tarjeta el botón va a lo ancho en cardFooter.
             hideOnCard: true,
             cell: (sale) => (
-                <Button
-                    type="button"
-                    variant="primary"
-                    className="inline-flex items-center justify-center p-0"
-                    onClick={(e: React.MouseEvent) => {
-                        e.stopPropagation();
-                        handleReprintSale(sale);
-                    }}
-                    title="Reimprimir ticket"
-                >
-                    <Printer size={16} />
-                </Button>
+                <div className="inline-flex items-center justify-end gap-1.5">
+                    <button
+                        type="button"
+                        onClick={(e: React.MouseEvent) => {
+                            e.stopPropagation();
+                            handleSendWhatsAppTicket(sale);
+                        }}
+                        title="Enviar ticket por WhatsApp"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors"
+                    >
+                        <MessageCircle size={16} />
+                    </button>
+                    <Button
+                        type="button"
+                        variant="primary"
+                        className="inline-flex items-center justify-center p-0"
+                        onClick={(e: React.MouseEvent) => {
+                            e.stopPropagation();
+                            handleReprintSale(sale);
+                        }}
+                        title="Reimprimir ticket"
+                    >
+                        <Printer size={16} />
+                    </Button>
+                </div>
             ),
         },
     ];
@@ -231,19 +283,33 @@ export default function SalesTable({ sales }: any) {
                 onRowClick={handleOpenSaleDetail}
                 empty={searchQuery ? "No hay ventas que coincidan con tu búsqueda." : "No hay ventas en este periodo."}
                 cardFooter={(sale) => (
-                    <Button
-                        type="button"
-                        variant="primary"
-                        className="w-full"
-                        onClick={(e: React.MouseEvent) => {
-                            e.stopPropagation();
-                            handleReprintSale(sale);
-                        }}
-                        title="Reimprimir ticket"
-                    >
-                        <Printer size={16} />
-                        <span className="ml-2">Reimprimir ticket</span>
-                    </Button>
+                    <div className="flex gap-2 w-full">
+                        <button
+                            type="button"
+                            onClick={(e: React.MouseEvent) => {
+                                e.stopPropagation();
+                                handleSendWhatsAppTicket(sale);
+                            }}
+                            title="Enviar ticket por WhatsApp"
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 transition-colors"
+                        >
+                            <MessageCircle size={16} />
+                            <span>WhatsApp</span>
+                        </button>
+                        <Button
+                            type="button"
+                            variant="primary"
+                            className="flex-1"
+                            onClick={(e: React.MouseEvent) => {
+                                e.stopPropagation();
+                                handleReprintSale(sale);
+                            }}
+                            title="Reimprimir ticket"
+                        >
+                            <Printer size={16} />
+                            <span className="ml-1.5">Imprimir</span>
+                        </Button>
+                    </div>
                 )}
             />
 
@@ -264,11 +330,16 @@ export default function SalesTable({ sales }: any) {
                         <div>
                             <Label className="text-gray-500">Empleado</Label>
                             <Label className="font-semibold">{selectedSale?.employee?.user?.name} {selectedSale?.employee?.user?.lastName}</Label>
+                            {(selectedSale?.client?.name || selectedSale?.appointment?.guestName) && (
+                                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                                    Cliente: <strong className="text-gray-800 dark:text-gray-200">{selectedSale.client?.name || selectedSale.appointment?.guestName}</strong>
+                                </p>
+                            )}
                         </div>
                         <div className="text-right">
                             <Label className="text-gray-500">Fecha</Label>
                             <Label className="font-semibold">
-                                {selectedSale?.createdAt ? new Date(selectedSale.createdAt).toLocaleString("es-MX") : "-"}
+                                {formatSaleDate(selectedSale?.createdAt)}
                             </Label>
                         </div>
                     </div>
@@ -352,11 +423,19 @@ export default function SalesTable({ sales }: any) {
                     </div>
                 </div>
 
-                <div className="flex gap-2 border-t border-gray-200 p-4 dark:border-gray-700">
-                    <Button variant="outline" className="flex-1" onClick={() => setIsSaleDetailOpen(false)}>
+                <div className="flex flex-wrap gap-2 border-t border-gray-200 p-4 dark:border-gray-700">
+                    <Button variant="outline" className="flex-1 min-w-[90px]" onClick={() => setIsSaleDetailOpen(false)}>
                         Cerrar
                     </Button>
-                    <Button className="flex-1" onClick={() => selectedSale && handleReprintSale(selectedSale)}>
+                    <button
+                        type="button"
+                        onClick={() => selectedSale && handleSendWhatsAppTicket(selectedSale)}
+                        className="inline-flex flex-1 min-w-[130px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 transition-colors"
+                    >
+                        <MessageCircle size={16} />
+                        <span>Ticket WA</span>
+                    </button>
+                    <Button className="flex-1 min-w-[115px]" onClick={() => selectedSale && handleReprintSale(selectedSale)}>
                         Reimprimir
                     </Button>
                 </div>

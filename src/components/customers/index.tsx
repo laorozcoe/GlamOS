@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Phone, Search, X } from "lucide-react";
+import { Phone, RefreshCw, Search, X } from "lucide-react";
 import { toast } from "react-toastify";
 
 import DataTable, { type Column } from "@/components/ui/table/DataTable";
@@ -244,12 +245,21 @@ export default function CustomerTable({ customers, employees }: CustomerTablePro
                             </button>
                         )}
                     </div>
-                    <button
-                        onClick={handleNewClient}
-                        className="h-11 shrink-0 cursor-pointer rounded-xl bg-brand-500 px-5 text-sm font-semibold text-white hover:bg-brand-600 active:scale-95 transition-all"
-                    >
-                        + Nuevo Cliente
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                        <Link
+                            href="/retoques"
+                            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-300 transition-colors"
+                        >
+                            <RefreshCw size={15} />
+                            <span>Retoques</span>
+                        </Link>
+                        <button
+                            onClick={handleNewClient}
+                            className="h-11 flex-1 sm:flex-none shrink-0 cursor-pointer rounded-xl bg-brand-500 px-5 text-sm font-semibold text-white hover:bg-brand-600 active:scale-95 transition-all"
+                        >
+                            + Nuevo Cliente
+                        </button>
+                    </div>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2">

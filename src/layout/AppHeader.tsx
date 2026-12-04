@@ -15,6 +15,7 @@ import { useSession } from "@/lib/auth-client";
 const ROUTE_TITLES: Record<string, string> = {
   "/": "Resumen",
   "/calendar": "Agenda",
+  "/retoques": "Retoques",
   "/customers": "Clientes",
   "/sales": "Ventas",
   "/dinero": "Dinero",

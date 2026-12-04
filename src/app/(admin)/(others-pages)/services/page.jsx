@@ -1,10 +1,12 @@
 "use client"
 import PageBreadcrumb from "@/components/common/PageBreadCrumb";
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import Button from '@/components/ui/button/Button'; // Asumo que este es tu componente
 import { getServicesCategoriesPrisma, getServicesPrisma, createServiceCategoryPrisma, updateServiceCategoryPrisma, deleteServiceCategoryPrisma, createServicePrisma, updateServicePrisma, deleteServicePrisma } from '@/lib/prisma';
 import { useBusiness } from '@/context/BusinessContext';
-import { Pencil, X, Clock, DollarSign } from 'lucide-react'; // Agregué iconos útiles
+import { Pencil, Clock, DollarSign, RefreshCw } from 'lucide-react'; // Agregué iconos útiles
+import { toast } from 'react-toastify';
 import Select from '@/components/form/Select';
 import { Modal } from '@/components/ui/modal';
 import Label from "@/components/form/Label"
@@ -25,6 +27,15 @@ export default function ServicesAdmin() {
 
     const [isServiceModalOpen, setIsServiceModalOpen] = useState(false);
     const [editingService, setEditingService] = useState(null);
+    const [customRetouchMode, setCustomRetouchMode] = useState(false);
+    const [savingService, setSavingService] = useState(false);
+
+    const RETOUCH_PRESETS = [
+        { label: "No", days: null },
+        { label: "15 días", days: 15 },
+        { label: "21 días", days: 21 },
+        { label: "30 días", days: 30 },
+    ];
 
     const fetchServiceCategories = async () => {
 
@@ -71,25 +82,70 @@ export default function ServicesAdmin() {
     };
 
     const saveService = async () => {
-        if (editingService.id) {
-            await updateServicePrisma(editingService.id, bussiness.id, editingService.categoryId, editingService.name, editingService.description, editingService.descriptionTicket, editingService.duration, editingService.price);
-        } else {
-            await createServicePrisma(bussiness.id, editingService.categoryId, editingService.name, editingService.description, editingService.descriptionTicket, editingService.duration, editingService.price);
+        if (savingService) return;
+        if (!editingService?.name?.trim()) {
+            toast.error("El nombre del servicio es obligatorio.");
+            return;
         }
-        if (activeCategory?.id) {
-            const servicesData = await getServicesPrisma(bussiness.id, activeCategory.id);
-            setServices(servicesData);
+        const categoryId = editingService.categoryId || activeCategory?.id;
+        if (!categoryId) {
+            toast.error("Selecciona una categoría.");
+            return;
         }
-        setIsServiceModalOpen(false);
+        setSavingService(true);
+        try {
+            const retouchDays =
+                editingService.retouchDays && Number(editingService.retouchDays) > 0
+                    ? parseInt(String(editingService.retouchDays), 10)
+                    : null;
+
+            if (editingService.id) {
+                await updateServicePrisma(
+                    editingService.id,
+                    bussiness.id,
+                    categoryId,
+                    editingService.name.trim(),
+                    editingService.description,
+                    editingService.descriptionTicket,
+                    Number(editingService.duration) || 30,
+                    Number(editingService.price) || 0,
+                    retouchDays
+                );
+            } else {
+                await createServicePrisma(
+                    bussiness.id,
+                    categoryId,
+                    editingService.name.trim(),
+                    editingService.description,
+                    editingService.descriptionTicket,
+                    Number(editingService.duration) || 30,
+                    Number(editingService.price) || 0,
+                    retouchDays
+                );
+            }
+            if (activeCategory?.id) {
+                const servicesData = await getServicesPrisma(bussiness.id, activeCategory.id);
+                setServices(servicesData);
+            }
+            toast.success(editingService.id ? "Servicio actualizado" : "Servicio creado");
+            setIsServiceModalOpen(false);
+        } catch (err) {
+            toast.error(err?.message || "No se pudo guardar el servicio.");
+        } finally {
+            setSavingService(false);
+        }
     };
 
     // --- LÓGICA SERVICIOS ---
     const handleServiceClick = (service) => {
-        setEditingService({ ...service }); // Copia para editar
+        const rd = service.retouchDays ?? null;
+        setCustomRetouchMode(rd !== null && ![15, 21, 30].includes(rd));
+        setEditingService({ ...service, retouchDays: rd }); // Copia para editar
         setIsServiceModalOpen(true);
     };
 
     const handleNewServiceClick = () => {
+        setCustomRetouchMode(false);
         // Inicializa un servicio vacío basado en tu esquema
         setEditingService({
             name: '',
@@ -97,7 +153,8 @@ export default function ServicesAdmin() {
             duration: 30,
             description: '',
             descriptionTicket: '',
-            categoryId: activeCategory?.id || ''
+            categoryId: activeCategory?.id || '',
+            retouchDays: null,
         });
         setIsServiceModalOpen(true);
     }
@@ -139,7 +196,14 @@ export default function ServicesAdmin() {
         <div>
             <PageBreadcrumb pageTitle="Servicios" />
             <div className="min-h-full rounded-2xl border border-gray-200 bg-white px-5 py-7 dark:border-gray-800 dark:bg-white/3 xl:px-10 xl:py-12">
-                <div className="flex justify-center sm:justify-end gap-2 mb-5">
+                <div className="flex flex-wrap justify-center sm:justify-end gap-2 mb-5">
+                    <Link
+                        href="/retoques"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-300"
+                    >
+                        <RefreshCw size={15} />
+                        Retoques WhatsApp
+                    </Link>
                     <Button onClick={handleNewCategoryClick} variant="outline">Nueva Categoría</Button>
                     <Button onClick={handleNewServiceClick}>Nuevo Servicio</Button>
                 </div>
@@ -211,10 +275,16 @@ export default function ServicesAdmin() {
                                                 onClick={() => handleServiceClick(service)}
                                                 className="white p-4 rounded-xl shadow-sm border border-gray-200 hover:shadow-md hover:border-blue-300 transition-all cursor-pointer group"
                                             >
-                                                <div className="flex justify-between items-start mb-2">
+                                                <div className="flex justify-between items-start gap-2 mb-2">
                                                     <Label className="font-semibold text-gray-900 group-hover:text-blue-600 transition-colors">
                                                         {service.name}
                                                     </Label>
+                                                    {service.retouchDays > 0 && (
+                                                        <span className="inline-flex items-center gap-1 shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
+                                                            <RefreshCw size={11} />
+                                                            c/{service.retouchDays}d
+                                                        </span>
+                                                    )}
                                                 </div>
 
                                                 <div className="flex justify-between items-center text-sm mt-4 pt-3 border-t border-gray-100">
@@ -274,9 +344,6 @@ export default function ServicesAdmin() {
             >
 
                 <div className="w-full">
-                    <div className="flex items-center justify-between border-b border-gray-200 px-5 pb-4 pr-16 pt-5 dark:border-gray-800 sm:px-6 sm:pb-5 sm:pr-20 sm:pt-6">
-                        <Label className="font-semibold text-lg sm:text-xl">{editingService?.id ? "Editar Servicio" : "Nuevo Servicio"}</Label>
-                    </div>
                     <div className="p-5 space-y-4">
                         {/* Nombre */}
                         <div>
@@ -325,6 +392,75 @@ export default function ServicesAdmin() {
                             </div>
                         </div>
 
+                        {/* Recordatorio de retoque */}
+                        <div className="rounded-xl border border-gray-200 bg-white p-3.5 dark:border-gray-800 dark:bg-gray-900">
+                            <div className="flex items-center justify-between gap-2 mb-2">
+                                <Label className="block text-sm font-semibold text-gray-800 dark:text-white mb-0">
+                                    Recordatorio de retoque
+                                </Label>
+                                <span className="text-[11px] text-gray-500 dark:text-gray-400">Opcional</span>
+                            </div>
+                            <p className="text-xs text-gray-500 dark:text-gray-400 mb-2.5">
+                                Si este servicio lleva mantenimiento (uñas, pestañas, tinte), elige cada cuántos días avisar por WhatsApp.
+                            </p>
+                            <div className="flex flex-wrap gap-1.5">
+                                {RETOUCH_PRESETS.map((preset) => {
+                                    const active = !customRetouchMode && (editingService?.retouchDays ?? null) === preset.days;
+                                    return (
+                                        <button
+                                            key={preset.label}
+                                            type="button"
+                                            onClick={() => {
+                                                setCustomRetouchMode(false);
+                                                setEditingService({ ...editingService, retouchDays: preset.days });
+                                            }}
+                                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                                                active
+                                                    ? "bg-emerald-600 text-white border-emerald-600"
+                                                    : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700"
+                                            }`}
+                                        >
+                                            {preset.label}
+                                        </button>
+                                    );
+                                })}
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setCustomRetouchMode(true);
+                                        if (!editingService?.retouchDays) {
+                                            setEditingService({ ...editingService, retouchDays: 14 });
+                                        }
+                                    }}
+                                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                                        customRetouchMode
+                                            ? "bg-emerald-600 text-white border-emerald-600"
+                                            : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700"
+                                    }`}
+                                >
+                                    Otro
+                                </button>
+                            </div>
+                            {customRetouchMode && (
+                                <div className="mt-2.5 flex items-center gap-2">
+                                    <InputField
+                                        type="number"
+                                        min={1}
+                                        max={365}
+                                        placeholder="Ej. 25"
+                                        value={editingService?.retouchDays || ""}
+                                        onChange={(e) =>
+                                            setEditingService({
+                                                ...editingService,
+                                                retouchDays: e.target.value ? parseInt(e.target.value, 10) : null,
+                                            })
+                                        }
+                                    />
+                                    <span className="text-xs text-gray-500 shrink-0">días después del servicio</span>
+                                </div>
+                            )}
+                        </div>
+
                         {/* Descripción Ticket */}
                         <div>
                             <Label className="block text-sm font-medium text-gray-700 mb-1">Descripción Ticket (Max 15)</Label>
@@ -348,9 +484,11 @@ export default function ServicesAdmin() {
                             />
                         </div>
 
-                        <div className="flex justify-end pt-2 gap-5">
+                        <div className="flex justify-end pt-2 gap-3">
                             {editingService?.id && <Button onClick={() => setOpenDeleteService(true)} variant="outline">Eliminar</Button>}
-                            <Button onClick={saveService}>Guardar Servicio</Button>
+                            <Button onClick={saveService} disabled={savingService}>
+                                {savingService ? "Guardando..." : "Guardar Servicio"}
+                            </Button>
                         </div>
                     </div>
                 </div>
@@ -363,7 +501,7 @@ export default function ServicesAdmin() {
                 <div className="flex-none px-6 py-4 border-b border-gray-200 dark:border-gray-800  dark:bg-gray-900 flex justify-between items-center">
                     <div>
                         <h5 className="text-xl font-bold text-gray-800 dark:text-white">
-                            Elimiar
+                            Eliminar
                         </h5>
                         <p className="text-sm text-gray-500 hidden sm:block">¿Estás seguro de eliminar?</p>
                     </div>
@@ -387,7 +525,7 @@ export default function ServicesAdmin() {
                 <div className="flex-none px-6 py-4 border-b border-gray-200 dark:border-gray-800  dark:bg-gray-900 flex justify-between items-center">
                     <div>
                         <h5 className="text-xl font-bold text-gray-800 dark:text-white">
-                            Elimiar
+                            Eliminar
                         </h5>
                         <p className="text-sm text-gray-500 hidden sm:block">¿Estás seguro de eliminar?</p>
                     </div>

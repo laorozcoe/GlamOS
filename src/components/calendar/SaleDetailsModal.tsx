@@ -3,6 +3,9 @@ import { Modal } from "@/components/ui/modal";
 import Label from "../form/Label";
 import Button from "../ui/button/Button";
 import { PaymentMethodBadge } from "@/components/sales/PaymentMeta";
+import { useBusiness } from "@/context/BusinessContext";
+import { buildDigitalTicketMessage, buildWhatsAppUrl } from "@/lib/whatsapp";
+import { MessageCircle, Printer } from "lucide-react";
 
 interface SaleDetailsModalProps {
     isOpen: boolean;
@@ -16,6 +19,7 @@ interface SaleDetailsModalProps {
 export const SaleDetailsModal: React.FC<SaleDetailsModalProps> = ({
     isOpen, onClose, event, onReprint, sale, canViewClientData = true
 }) => {
+    const business = useBusiness();
     if (!event) return null;
 
     // Extraer datos del evento (ExtendedProps de FullCalendar)
@@ -30,6 +34,36 @@ export const SaleDetailsModal: React.FC<SaleDetailsModalProps> = ({
     // Formatear Fecha
     const dateStr = event.start?.toLocaleDateString('es-MX', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
     const timeStr = event.start?.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+
+    const handleSendWhatsAppTicket = () => {
+        const ticketItems = (sale?.items?.length ? sale.items : (services || [])).map((item: any) => ({
+            description: item.description || item.service?.name || "Servicio",
+            quantity: Number(item.quantity || 1),
+            price: Number(item.price || 0),
+            couponCovered: Boolean(item.couponCovered),
+        }));
+        const completedPayment = sale?.payments?.find((p: any) => p.status === "COMPLETED") || sale?.payments?.[0];
+        const paymentMethod =
+            (sale?.payments?.length || 0) > 1
+                ? "MÚLTIPLE"
+                : completedPayment?.method || null;
+
+        const msg = buildDigitalTicketMessage({
+            businessName: business?.name || "GlamOS",
+            folio: sale?.folio || null,
+            dateStr: [dateStr, timeStr].filter(Boolean).join(" · "),
+            clientName: canViewClientData ? (guestName || null) : null,
+            employeeName,
+            items: ticketItems,
+            subtotal: sale?.subtotal ?? null,
+            discount: sale?.discount ?? null,
+            total: Number(sale?.total ?? totalAmount ?? 0),
+            paymentMethod,
+        });
+        const phone = canViewClientData ? (guestPhone || event.client?.phone || null) : null;
+        const url = buildWhatsAppUrl(phone, msg, business?.countryCode || "MX");
+        window.open(url, "_blank", "noopener,noreferrer");
+    };
 
     return (
         <Modal
@@ -218,20 +252,30 @@ export const SaleDetailsModal: React.FC<SaleDetailsModalProps> = ({
             </div>
 
             {/* FOOTER ACCIONES */}
-            <div className="p-5 bg-white dark:bg-gray-900 border-t border-gray-100 dark:border-gray-800 flex gap-3">
+            <div className="p-4 sm:p-5 bg-white dark:bg-gray-900 border-t border-gray-100 dark:border-gray-800 flex flex-wrap gap-2">
                 <Button
                     variant="outline"
                     onClick={onClose}
-                    className="flex-1 py-3 border border-gray-300 text-gray-700 font-bold rounded-xl hover:bg-gray-50 transition-colors"
+                    className="flex-1 min-w-[90px] py-3 border border-gray-300 text-gray-700 font-bold rounded-xl hover:bg-gray-50 transition-colors"
                 >
                     Cerrar
                 </Button>
-                {/* Aquí podrías agregar un botón de Imprimir en el futuro */}
+                {canViewClientData && (
+                    <button
+                        type="button"
+                        onClick={handleSendWhatsAppTicket}
+                        className="flex-1 min-w-[130px] py-3 px-3 bg-emerald-600 text-white font-bold rounded-xl hover:bg-emerald-700 transition-colors inline-flex items-center justify-center gap-1.5 text-sm"
+                    >
+                        <MessageCircle size={16} />
+                        <span>Ticket WA</span>
+                    </button>
+                )}
                 <Button
                     onClick={onReprint}
-                    className="flex-1 py-3 bg-black text-white font-bold rounded-xl hover:bg-gray-800 transition-colors flex justify-center gap-2"
+                    className="flex-1 min-w-[115px] py-3 bg-black text-white font-bold rounded-xl hover:bg-gray-800 transition-colors flex justify-center items-center gap-1.5"
                 >
-                    <span>🖨️</span> Imprimir
+                    <Printer size={16} />
+                    <span>Imprimir</span>
                 </Button>
             </div>
         </Modal>

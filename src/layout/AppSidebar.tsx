@@ -18,7 +18,7 @@ import {
   UserCircleIcon,
 } from "../icons/index";
 import { useBusiness } from "@/context/BusinessContext";
-import { Sparkles, BadgeDollarSign, ShieldCheck, Settings, Tag, Scissors, ShoppingBag, Users, Wallet, Coins, Home, Calculator, Bell, X } from 'lucide-react';
+import { Sparkles, BadgeDollarSign, ShieldCheck, Settings, Tag, Scissors, ShoppingBag, Users, Wallet, Coins, Home, Calculator, Bell, X, RefreshCw } from 'lucide-react';
 import { useSession } from "@/lib/auth-client";
 
 type NavItem = {
@@ -41,6 +41,11 @@ const navItems: NavItem[] = [
     icon: <CalenderIcon />,
     name: "Agenda",
     path: "/calendar",
+  },
+  {
+    icon: <RefreshCw size={20} />,
+    name: "Retoques",
+    path: "/retoques",
   },
   {
     icon: <Calculator size={20} />,

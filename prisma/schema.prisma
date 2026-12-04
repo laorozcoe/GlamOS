@@ -71,6 +71,7 @@ model Business {
   expenseCategories ExpenseCategory[]
   expenseTemplates  ExpenseTemplate[]
   notifications     Notification[]
+  retouchContacts   RetouchContact[]
 }
 
 //////////////////////
@@ -234,6 +235,7 @@ model Employee {
   expensesCreated Expense[] @relation("ExpenseCreatedBy")
   expensesPaid    Expense[] @relation("ExpensePaidBy")
   terminals       PaymentTerminal[]
+  retouchContacts RetouchContact[]
   
   /// Horario por dia: 7 entradas, el indice es el dia de la semana de
   /// JavaScript (0 = domingo). Cada una { trabaja, entrada, salida }.
@@ -278,6 +280,7 @@ model Client {
   reviews       Review[]
   loyaltyPoints LoyaltyPoint[]
   sales         Sale[]
+  retouchContacts RetouchContact[]
 
   @@unique([businessId, phone])
 }
@@ -356,6 +359,8 @@ model Service {
   descriptionTicket String? @db.VarChar(15)
   duration          Int // minutos
   price             Float
+  /// Días recomendados para recordar retoque por WhatsApp (null = no requiere retoque).
+  retouchDays       Int?
 
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
@@ -368,6 +373,7 @@ model Service {
   saleItems           SaleItem[]
   serviceRequests     AppointmentServiceRequest[]
   promotionServices   PromotionService[]
+  retouchContacts     RetouchContact[]
 
   @@index([businessId, active])
 }
@@ -683,8 +689,9 @@ model Sale {
   appointment Appointment? @relation(fields: [appointmentId], references: [id])
   coupon      Coupon?      @relation(fields: [couponId], references: [id])
 
-  items    SaleItem[]
-  payments Payment[]
+  items           SaleItem[]
+  payments        Payment[]
+  retouchContacts RetouchContact[]
 
   @@index([businessId, createdAt])
   @@index([businessId, completedAt])
@@ -1167,4 +1174,38 @@ model Notification {
 
   @@index([employeeId, readAt, createdAt])
   @@index([businessId, sourceType, sourceId])
+}
+
+//////////////////////
+// 💬 RETOQUES WHATSAPP
+//////////////////////
+
+enum RetouchContactStatus {
+  /// Se abrió WhatsApp para enviar recordatorio de retoque.
+  SENT
+  /// Descartado manualmente para no volver a insistir en esta visita.
+  DISMISSED
+}
+
+/// Seguimiento de recordatorios de retoque enviados o descartados para una visita.
+model RetouchContact {
+  id                    String               @id @default(uuid())
+  businessId            String
+  clientId              String?
+  phone                 String?
+  saleId                String?
+  serviceId             String?
+  serviceName           String
+  status                RetouchContactStatus @default(SENT)
+  contactedByEmployeeId String?
+  createdAt             DateTime             @default(now())
+
+  business    Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  client      Client?   @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  sale        Sale?     @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  service     Service?  @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  contactedBy Employee? @relation(fields: [contactedByEmployeeId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, createdAt])
+  @@index([businessId, saleId, serviceId])
 }
