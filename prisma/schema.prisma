@@ -51,6 +51,14 @@ model Business {
   askDepositOnBooking  Boolean @default(false)
   /// Destino del ingreso por venta de productos de mostrador (fondo común vs quien vendió).
   productRevenuePool   ProductRevenuePool @default(SHARED_POOL)
+  /// Modo de la pantalla pública /agendar sin usuario.
+  publicBookingMode         PublicBookingMode @default(REQUEST_ONLY)
+  /// Tipo de anticipo en línea: "FIXED" (monto fijo) o "PERCENT" (% del total).
+  publicBookingDepositType  String            @default("FIXED")
+  /// Valor del anticipo en línea ($ o %).
+  publicBookingDepositValue Float             @default(100)
+  /// Nota breve o política visible en la pantalla pública /agendar.
+  publicBookingNote         String?
   themeColors       Json?    // CSS custom property overrides: { "--color-brand-500": "#66bb6a", ... }
 
   // 💳 Configuración Mercado Pago
@@ -168,6 +176,17 @@ enum ExpenseScope {
   SHARED
   /// Gasto particular de una persona: no se divide entre el resto.
   PERSONAL
+}
+
+enum PublicBookingMode {
+  /// Agenda pública apagada.
+  DISABLED
+  /// La clienta solicita cita y espera confirmación del salón.
+  REQUEST_ONLY
+  /// Requiere pago de anticipo con Mercado Pago para apartar.
+  DEPOSIT_REQUIRED
+  /// La clienta elige entre pagar anticipo al instante o solo solicitar cita.
+  FLEXIBLE
 }
 
 //////////////////////
@@ -432,6 +451,12 @@ model Appointment {
   createdAt     DateTime          @default(now())
   paymentStatus PaymentState      @default(UNPAID) // Estado general de la deuda
   totalAmount   Float             @default(0) // El costo total del servicio (ej. $1000)
+  /// Origen de la cita: "ADMIN" (panel) o "PUBLIC_WEB" (/agendar).
+  source        String            @default("ADMIN")
+  /// Si la clienta está pagando anticipo en línea, reserva el hueco 15 min.
+  holdExpiresAt DateTime?
+  mpPreferenceId String?
+  depositAmount Float             @default(0)
   sale          Sale?
   active        Boolean           @default(true) // <-- NUEVO
 

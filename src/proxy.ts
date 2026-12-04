@@ -8,7 +8,7 @@ import { getBusiness } from "@/lib/getBusiness";
 // - /seed salio de aqui: monta funciones de bootstrap (crear negocio y
 //   usuarios) y estaba abierta a cualquiera.
 // - "testPrint" no llevaba "/" inicial, asi que nunca hacia match.
-const publicRoutes = ["/api/auth", "/api/mp/webhook", "/not-found", "/error-404"]
+const publicRoutes = ["/api/auth", "/api/mp/webhook", "/api/public", "/agendar", "/not-found", "/error-404"]
 
 // 🏢 obtener slug del negocio desde subdominio
 function getBusinessSlug(req: NextRequest) {
@@ -61,7 +61,7 @@ const adminOnlyRoutes = [
 // 🔐 verificar acceso por rol
 function hasAccessToRoute(userRole: string, pathname: string): boolean {
     // Rutas accesibles para todos los roles autenticados
-    const commonRoutes = ["/calendar", "/profile", "/avisos"];
+    const commonRoutes = ["/calendar", "/retoques", "/profile", "/avisos"];
 
     if (commonRoutes.some(route => pathname === route || pathname.startsWith(`${route}/`))) {
         return true;

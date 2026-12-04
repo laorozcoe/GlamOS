@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'node:crypto';
 import prisma from '@/lib/prisma2';
+import { confirmPublicBookingPayment } from '@/lib/publicBooking';
 
 // Webhook de MercadoPago: recibe avisos de pago y guarda el monto NETO real
 // (ya descontada comisión + IVA) en la venta correspondiente.
@@ -147,6 +148,24 @@ export async function POST(req: NextRequest) {
                 : null;
             const taxes = pay.taxes_amount ?? null;
             const release = pay.money_release_date ? new Date(pay.money_release_date) : null;
+
+            // Si este pago corresponde a un anticipo de agenda pública (/agendar), confirmar cita + registrar anticipo
+            const extRef = typeof pay.external_reference === 'string' ? pay.external_reference : '';
+            if (extRef.startsWith('glamos_booking:')) {
+                const appointmentId = extRef.slice('glamos_booking:'.length).trim();
+                if (appointmentId) {
+                    await confirmPublicBookingPayment({
+                        businessId,
+                        appointmentId,
+                        mpPaymentId: String(dataId),
+                        paidAmount: Number(pay.transaction_amount || 0),
+                        mpFee: fee,
+                        mpNetReceived: net,
+                        mpTaxes: taxes,
+                        mpReleaseDate: release,
+                    });
+                }
+            }
 
             // Actualizamos la venta que tenga este pago de MP (si ya existe)
             await prisma.$executeRawUnsafe(

@@ -165,6 +165,7 @@ export async function getBusinessSettings() {
       where: { businessId: businessCtx.id, active: true, user: { active: true } },
       select: {
         id: true,
+        bookable: true,
         compensationType: true,
         user: { select: { name: true, lastName: true } },
       },
@@ -183,6 +184,7 @@ export async function getBusinessSettings() {
     employees: employees.map((e) => ({
       id: e.id,
       name: `${e.user.name} ${e.user.lastName}`.trim(),
+      bookable: e.bookable,
       compensationType: e.compensationType,
     })),
   };
@@ -208,9 +210,23 @@ export async function updateBusinessSettings(data: any) {
   const {
     name, phone, email, address, mpAccessToken, mpStoreId, mpWebhookSecret, mpAccounts,
     openHour, closeHour, weekStartDay, lateToleranceMinutes, askDepositOnBooking, productRevenuePool,
+    publicBookingMode, publicBookingDepositType, publicBookingDepositValue, publicBookingNote,
   } = data;
 
   const validPool = productRevenuePool === "SELLER" ? "SELLER" : "SHARED_POOL";
+  const validBookingModes = ["DISABLED", "REQUEST_ONLY", "DEPOSIT_REQUIRED", "FLEXIBLE"] as const;
+  const bookingMode = validBookingModes.includes(publicBookingMode)
+    ? (publicBookingMode as (typeof validBookingModes)[number])
+    : undefined;
+  const depositType = publicBookingDepositType === "PERCENT" ? "PERCENT" : "FIXED";
+  const rawDepositVal = Number(publicBookingDepositValue);
+  const depositVal = Number.isFinite(rawDepositVal) && rawDepositVal > 0
+    ? (depositType === "PERCENT" ? Math.min(100, rawDepositVal) : rawDepositVal)
+    : 100;
+  const cleanNote =
+    typeof publicBookingNote === "string"
+      ? publicBookingNote.trim().slice(0, 400) || null
+      : undefined;
 
   const updated = await prisma.business.update({
     where: { id: businessCtx.id },
@@ -231,6 +247,10 @@ export async function updateBusinessSettings(data: any) {
       lateToleranceMinutes: Math.min(120, Math.max(0, Number(lateToleranceMinutes) || 0)),
       askDepositOnBooking: !!askDepositOnBooking,
       productRevenuePool: validPool,
+      ...(bookingMode ? { publicBookingMode: bookingMode } : {}),
+      ...(publicBookingDepositType !== undefined ? { publicBookingDepositType: depositType } : {}),
+      ...(publicBookingDepositValue !== undefined ? { publicBookingDepositValue: depositVal } : {}),
+      ...(cleanNote !== undefined ? { publicBookingNote: cleanNote } : {}),
     },
     select: {
       id: true,
@@ -245,10 +265,15 @@ export async function updateBusinessSettings(data: any) {
       lateToleranceMinutes: true,
       askDepositOnBooking: true,
       productRevenuePool: true,
+      publicBookingMode: true,
+      publicBookingDepositType: true,
+      publicBookingDepositValue: true,
+      publicBookingNote: true,
     },
   });
 
   revalidatePath("/settings");
+  revalidatePath("/agendar");
   return updated;
 }
 

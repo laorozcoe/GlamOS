@@ -30,6 +30,7 @@ export interface RetoquesPayload {
   restricted: boolean;
   businessName: string;
   countryCode: string;
+  publicBookingEnabled: boolean;
   configuredServicesCount: number;
   employees: { id: string; name: string }[];
   pendientes: RetouchItem[];
@@ -77,6 +78,7 @@ export async function getRetoquesData(): Promise<RetoquesPayload> {
 
   const businessName = session.business.name || "Tu salón";
   const countryCode = session.business.countryCode || "MX";
+  const publicBookingEnabled = session.business.publicBookingMode !== "DISABLED";
   const employeeList = employees.map((e) => ({
     id: e.id,
     name: `${e.user.name} ${e.user.lastName || ""}`.trim(),
@@ -87,6 +89,7 @@ export async function getRetoquesData(): Promise<RetoquesPayload> {
       restricted: true,
       businessName,
       countryCode,
+      publicBookingEnabled,
       configuredServicesCount: retouchServices.length,
       employees: [],
       pendientes: [],
@@ -100,6 +103,7 @@ export async function getRetoquesData(): Promise<RetoquesPayload> {
       restricted: false,
       businessName,
       countryCode,
+      publicBookingEnabled,
       configuredServicesCount: 0,
       employees: me?.role === "EMPLOYEE" ? employeeList.filter((e) => e.id === me.id) : employeeList,
       pendientes: [],
@@ -295,6 +299,7 @@ export async function getRetoquesData(): Promise<RetoquesPayload> {
     restricted: false,
     businessName,
     countryCode,
+    publicBookingEnabled,
     configuredServicesCount: retouchServices.length,
     employees: me?.role === "EMPLOYEE" ? employeeList.filter((e) => e.id === me.id) : employeeList,
     pendientes,

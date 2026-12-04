@@ -139,14 +139,20 @@ export default function RetoquesClient() {
     });
   }, [data, tab, employeeFilter, search]);
 
-  const defaultMessageFor = (item: RetouchItem) =>
-    buildRetouchMessage({
+  const defaultMessageFor = (item: RetouchItem) => {
+    const bookingUrl =
+      data?.publicBookingEnabled && typeof window !== "undefined"
+        ? `${window.location.origin}/agendar?e=${encodeURIComponent(item.employeeId)}`
+        : null;
+    return buildRetouchMessage({
       clientName: item.clientName,
       serviceName: item.serviceName,
       daysSince: item.daysSince,
       businessName: data?.businessName || "tu salón",
       employeeName: item.employeeName,
+      bookingUrl,
     });
+  };
 
   const handleSendWhatsApp = async (item: RetouchItem, overrideMessage?: string) => {
     const msg = overrideMessage ?? defaultMessageFor(item);

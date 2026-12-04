@@ -47,6 +47,7 @@ export interface RetouchMessageParams {
   daysSince: number;
   businessName: string;
   employeeName?: string | null;
+  bookingUrl?: string | null;
 }
 
 /** Mensaje cercano y natural para invitar a la clienta a su retoque. */
@@ -56,6 +57,7 @@ export function buildRetouchMessage({
   daysSince,
   businessName,
   employeeName,
+  bookingUrl,
 }: RetouchMessageParams): string {
   const firstName = (clientName || "").trim().split(/\s+/)[0] || "hola";
   const saludo = firstName.toLowerCase() === "hola" ? "¡Hola!" : `¡Hola ${firstName}!`;
@@ -65,11 +67,13 @@ export function buildRetouchMessage({
       ? "ya casi es momento"
       : `ya pasaron ${daysSince} días desde tu último servicio de *${serviceName}*`;
 
-  return `${saludo} ✨ Te escribimos de *${businessName || "tu salón"}*. ${
+  const base = `${saludo} ✨ Te escribimos de *${businessName || "tu salón"}*. ${
     daysSince <= 1
       ? `Ya casi es momento de tu retoque de *${serviceName}*`
       : `Vimos que ${tiempo}`
   }. ¿Te gustaría apartar tu lugar esta semana${firma}? 💅`;
+
+  return bookingUrl ? `${base}\n\nPuedes elegir tu horario aquí 👉 ${bookingUrl}` : base;
 }
 
 export interface DigitalTicketItem {

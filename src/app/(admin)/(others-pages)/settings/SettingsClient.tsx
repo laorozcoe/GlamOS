@@ -5,7 +5,8 @@ import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { getBusinessSettings, updateBusinessSettings, savePaymentTerminals, updateThemeColors, listMpDevices, changeMpDeviceMode, simulateDemoData } from "./actions";
-import { Save, Plus, Trash2, CheckCircle2, ShieldCheck, Store, Clock, Palette, RefreshCw, Wifi, AlertTriangle, Loader2 } from "lucide-react";
+import { Save, Plus, Trash2, CheckCircle2, ShieldCheck, Store, Clock, Palette, RefreshCw, Wifi, AlertTriangle, Loader2, QrCode, Copy, ExternalLink, Download, Share2 } from "lucide-react";
+import QRCode from "qrcode";
 import { toast } from "react-toastify";
 import { useBusiness } from "@/context/BusinessContext";
 import { isDemoBusiness } from "@/lib/demo";
@@ -104,9 +105,16 @@ export default function SettingsClient() {
     lateToleranceMinutes: 10,
     askDepositOnBooking: false,
     productRevenuePool: "SHARED_POOL",
+    publicBookingMode: "REQUEST_ONLY",
+    publicBookingDepositType: "FIXED",
+    publicBookingDepositValue: 100,
+    publicBookingNote: "",
   });
   const [businessId, setBusinessId] = useState("");
-  const [employees, setEmployees] = useState<{ id: string; name: string; compensationType: string }[]>([]);
+  const [employees, setEmployees] = useState<{ id: string; name: string; bookable?: boolean; compensationType: string }[]>([]);
+  const [shareEmployeeId, setShareEmployeeId] = useState<string>("");
+  const [originUrl, setOriginUrl] = useState<string>("");
+  const [qrDataUrl, setQrDataUrl] = useState<string>("");
 
   // Terminals
   const [terminals, setTerminals] = useState<any[]>([]);
@@ -114,7 +122,33 @@ export default function SettingsClient() {
   // Theme colors
   const [themeColors, setThemeColors] = useState<ThemeColors>(PRESETS.Rosa);
 
-  useEffect(() => { loadData(); }, []);
+  useEffect(() => {
+    loadData();
+    if (typeof window !== "undefined") {
+      setOriginUrl(window.location.origin);
+    }
+  }, []);
+
+  const publicShareUrl = originUrl
+    ? `${originUrl}/agendar${shareEmployeeId ? `?e=${encodeURIComponent(shareEmployeeId)}` : ""}`
+    : `/agendar${shareEmployeeId ? `?e=${encodeURIComponent(shareEmployeeId)}` : ""}`;
+
+  useEffect(() => {
+    if (!originUrl) return;
+    let cancelled = false;
+    QRCode.toDataURL(publicShareUrl, {
+      width: 420,
+      margin: 2,
+      color: { dark: "#111827", light: "#ffffff" },
+    })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [publicShareUrl, originUrl]);
 
   // Apply colors to DOM in real-time for live preview
   useEffect(() => {
@@ -144,6 +178,10 @@ export default function SettingsClient() {
           lateToleranceMinutes: data.lateToleranceMinutes ?? 10,
           askDepositOnBooking: data.askDepositOnBooking ?? false,
           productRevenuePool: data.productRevenuePool || "SHARED_POOL",
+          publicBookingMode: (data as any).publicBookingMode || "REQUEST_ONLY",
+          publicBookingDepositType: (data as any).publicBookingDepositType || "FIXED",
+          publicBookingDepositValue: (data as any).publicBookingDepositValue ?? 100,
+          publicBookingNote: (data as any).publicBookingNote || "",
         });
         setBusinessId(data.id || "");
         setTerminals(data.terminals || []);
@@ -540,6 +578,198 @@ export default function SettingsClient() {
             <Button onClick={handleSaveBase} disabled={savingBase}>
               {savingBase ? "Guardando..." : <><Save className="w-4 h-4 mr-2" /> Guardar Datos y Horario</>}
             </Button>
+          </div>
+        </div>
+      </section>
+
+      {/* SECCION 1.5: AGENDA PÚBLICA (/agendar) Y KIT QR */}
+      <section>
+        <div className="flex items-center gap-2 mb-4 text-emerald-700 dark:text-emerald-400">
+          <QrCode className="w-6 h-6" />
+          <h2 className="text-xl font-bold">Agenda Pública y Kit QR</h2>
+        </div>
+        <p className="text-sm text-gray-500 dark:text-gray-400 mb-5">
+          Permite que tus clientas aparten su cita desde el celular sin crear cuenta ni contraseña. Comparte tu enlace en Instagram, WhatsApp o imprime el QR para el mostrador.
+        </p>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 bg-gray-50 dark:bg-white/[0.02] p-5 sm:p-6 rounded-2xl border border-gray-100 dark:border-white/5">
+          {/* Col izquierda: Reglas */}
+          <div className="lg:col-span-7 space-y-4">
+            <div>
+              <Label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-500">
+                Modo de agendamiento público
+              </Label>
+              <select
+                name="publicBookingMode"
+                value={formData.publicBookingMode}
+                onChange={handleBaseChange}
+                className="w-full text-sm h-11 rounded-xl border px-3 py-2 bg-white text-gray-800 border-gray-200 focus:border-brand-300 focus:ring-2 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+              >
+                <option value="REQUEST_ONLY">Solo solicitud (esperando confirmación del salón)</option>
+                <option value="FLEXIBLE">Flexible (la clienta elige: pagar anticipo o solo solicitar)</option>
+                <option value="DEPOSIT_REQUIRED">Anticipo obligatorio con Mercado Pago para apartar</option>
+                <option value="DISABLED">Desactivada</option>
+              </select>
+              <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1.5">
+                {formData.publicBookingMode === "REQUEST_ONLY" &&
+                  "Las citas entran como pendientes y llegan a la campana de avisos para confirmar."}
+                {formData.publicBookingMode === "FLEXIBLE" &&
+                  "Ofrece confirmación instantánea pagando anticipo con Mercado Pago, o enviar solicitud gratuita."}
+                {formData.publicBookingMode === "DEPOSIT_REQUIRED" &&
+                  "El horario se aparta por 15 minutos mientras la clienta paga su anticipo con Mercado Pago."}
+                {formData.publicBookingMode === "DISABLED" &&
+                  "La página /agendar mostrará un aviso de que las reservas en línea están pausadas."}
+              </p>
+            </div>
+
+            {(formData.publicBookingMode === "DEPOSIT_REQUIRED" ||
+              formData.publicBookingMode === "FLEXIBLE") && (
+              <div className="rounded-xl border border-gray-200 bg-white p-4 space-y-3 dark:border-gray-700 dark:bg-gray-900">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <Label className="mb-1 block text-xs font-medium text-gray-500">Tipo de anticipo</Label>
+                    <select
+                      name="publicBookingDepositType"
+                      value={formData.publicBookingDepositType}
+                      onChange={handleBaseChange}
+                      className="w-full text-sm h-10 rounded-lg border px-3 py-2 bg-gray-50 text-gray-800 border-gray-200 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                    >
+                      <option value="FIXED">Monto fijo ($ MXN)</option>
+                      <option value="PERCENT">Porcentaje del total (%)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <Label className="mb-1 block text-xs font-medium text-gray-500">
+                      {formData.publicBookingDepositType === "PERCENT" ? "Porcentaje (%)" : "Monto fijo ($)"}
+                    </Label>
+                    <Input
+                      type="number"
+                      name="publicBookingDepositValue"
+                      min="1"
+                      max={formData.publicBookingDepositType === "PERCENT" ? "100" : "50000"}
+                      value={formData.publicBookingDepositValue}
+                      onChange={handleBaseChange}
+                      className="h-10 text-sm"
+                    />
+                  </div>
+                </div>
+                <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                  Si una copropietaria tiene terminal/cuenta MP propia asignada, el link de anticipo cobra directo a su cuenta; de lo contrario usa la cuenta principal del salón.
+                </p>
+              </div>
+            )}
+
+            <div>
+              <Label className="mb-1 block text-xs font-medium text-gray-500">
+                Nota de bienvenida o política (opcional)
+              </Label>
+              <textarea
+                rows={2}
+                maxLength={400}
+                value={formData.publicBookingNote}
+                onChange={(e) =>
+                  setFormData((prev) => ({ ...prev, publicBookingNote: e.target.value }))
+                }
+                placeholder="Ej. Tolerancia de 15 min. Tu anticipo se descuenta del total el día de tu cita."
+                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-800 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+              />
+            </div>
+
+            <div className="flex justify-end">
+              <Button onClick={handleSaveBase} disabled={savingBase}>
+                {savingBase ? "Guardando..." : <><Save className="w-4 h-4 mr-2" /> Guardar Agenda Pública</>}
+              </Button>
+            </div>
+          </div>
+
+          {/* Col derecha: Kit compartir + QR */}
+          <div className="lg:col-span-5 rounded-2xl border border-gray-200 bg-white p-4 sm:p-5 flex flex-col justify-between gap-4 dark:border-gray-700 dark:bg-gray-900">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-bold text-gray-900 dark:text-white">
+                  Kit para compartir
+                </span>
+                <a
+                  href={publicShareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline dark:text-brand-400"
+                >
+                  Abrir vista previa
+                  <ExternalLink size={13} />
+                </a>
+              </div>
+
+              <div>
+                <Label className="mb-1 block text-[11px] font-medium text-gray-500">
+                  Enlace dirigido a:
+                </Label>
+                <select
+                  value={shareEmployeeId}
+                  onChange={(e) => setShareEmployeeId(e.target.value)}
+                  className="w-full text-xs sm:text-sm h-10 rounded-lg border px-3 py-2 bg-gray-50 text-gray-800 border-gray-200 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                >
+                  <option value="">Agenda general del salón (todas)</option>
+                  {employees
+                    .filter((e) => e.bookable !== false)
+                    .map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        Link directo · {emp.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div className="flex items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 dark:border-gray-700 dark:bg-gray-800">
+                <span className="truncate text-xs font-mono text-gray-700 dark:text-gray-200 flex-1">
+                  {publicShareUrl}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(publicShareUrl);
+                    toast.success("Enlace copiado al portapapeles");
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-700 border border-gray-200 hover:bg-gray-100 dark:bg-gray-900 dark:text-gray-200 dark:border-gray-700 shrink-0"
+                >
+                  <Copy size={13} />
+                  Copiar
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center gap-4 pt-2 border-t border-gray-100 dark:border-gray-800">
+              {qrDataUrl ? (
+                <img
+                  src={qrDataUrl}
+                  alt="Código QR para agendar cita"
+                  className="h-32 w-32 rounded-xl border border-gray-200 bg-white p-1.5 shrink-0"
+                />
+              ) : (
+                <div className="h-32 w-32 rounded-xl bg-gray-100 animate-pulse shrink-0" />
+              )}
+              <div className="flex flex-col gap-2 w-full">
+                <a
+                  href={qrDataUrl || "#"}
+                  download={`qr-agenda-${business?.slug || "salon"}${shareEmployeeId ? "-especialista" : ""}.png`}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gray-900 px-3 py-2.5 text-xs font-semibold text-white hover:bg-gray-800 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-100"
+                >
+                  <Download size={14} />
+                  Descargar QR (PNG)
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const txt = `¡Agenda tu próxima cita en ${formData.name || "nuestro salón"} en segundos! ✨\n${publicShareUrl}`;
+                    window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, "_blank", "noopener,noreferrer");
+                  }}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                >
+                  <Share2 size={14} />
+                  Compartir por WhatsApp
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </section>
