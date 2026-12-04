@@ -100,7 +100,7 @@ export async function resumenAsistencia(businessId: string, inicio: Date, fin: D
       if (reg.status === "EXCUSED") { justificadas++; capturados++; continue; }
 
       if (reg.source !== "SCHEDULE") capturados++;
-      if (esRetardo(reg.checkInTime, entrada, tolerancia)) retardos++;
+      if (reg.status === "LATE" || esRetardo(reg.checkInTime, entrada, tolerancia)) retardos++;
     }
 
     resumen.set(emp.id, { retardos, faltas, justificadas, capturados, esperados });
@@ -155,15 +155,8 @@ function evaluarBono(
 ): { ganado: boolean; motivo: string } {
   switch (regla.type) {
     case "PUNCTUALITY": {
-      const sinCapturar = metricas.esperados - metricas.capturados;
-      // Un dia sin capturar quedo con el horario precargado, y eso no prueba
-      // que la persona haya llegado a tiempo. No se da por bueno.
-      if (sinCapturar > 0) {
-        return {
-          ganado: false,
-          motivo: `${sinCapturar} ${sinCapturar === 1 ? "día sin capturar" : "días sin capturar"} en asistencia`,
-        };
-      }
+      // Asistencia por excepción: los días laborales sin incidencias se consideran a tiempo;
+      // solo los retardos y faltas registrados descuentan o niegan el bono.
       if (metricas.retardos > regla.maxLates) {
         return {
           ganado: false,

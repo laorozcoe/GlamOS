@@ -8,9 +8,10 @@ import DataTable, { type Column } from "@/components/ui/table/DataTable";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import TextArea from "@/components/form/input/TextArea";
-import { ChevronLeft, ChevronRight, Pencil, RotateCcw, Lock, LockOpen } from "lucide-react";
+import { Pencil, RotateCcw, Lock, LockOpen } from "lucide-react";
 import { toast } from "react-toastify";
 import { useSession } from "@/lib/auth-client";
+import { usePayrollWeek } from "./PayrollWeekContext";
 import {
   getPayrollData,
   setBonusAward,
@@ -142,7 +143,7 @@ function ListaDeBonos({
 }
 
 export default function PayrollClient() {
-  const [fechaRef, setFechaRef] = useState<Date>(() => new Date());
+  const { refDateISO, weekLabel } = usePayrollWeek();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [seleccionadoId, setSeleccionadoId] = useState<string | null>(null);
@@ -164,12 +165,12 @@ export default function PayrollClient() {
   const { data: sesion } = useSession();
   const puedeOtorgar = (sesion?.session as any)?.role === "ADMIN";
 
-  const cargar = useCallback(async (fecha: Date) => {
+  const cargar = useCallback(async (iso: string) => {
     setLoading(true);
     try {
       // Solo se manda el dia de referencia: el corte de la semana lo resuelve
       // el servidor con el dia que el salon eligio en Configuracion.
-      setData(await getPayrollData(new Date(fecha).toISOString()));
+      setData(await getPayrollData(iso));
     } catch (err) {
       console.error(err);
     } finally {
@@ -178,14 +179,8 @@ export default function PayrollClient() {
   }, []);
 
   useEffect(() => {
-    cargar(fechaRef);
-  }, [fechaRef, cargar]);
-
-  const moverSemana = (offset: number) => {
-    const nueva = new Date(fechaRef);
-    nueva.setDate(nueva.getDate() + offset * 7);
-    setFechaRef(nueva);
-  };
+    cargar(refDateISO);
+  }, [refDateISO, cargar]);
 
   const filas: Fila[] = data?.payrollData ?? [];
   const totalNomina = filas.reduce((acc, f) => acc + f.totalPay, 0);
@@ -212,7 +207,7 @@ export default function PayrollClient() {
       await setBonusAward({
         employeeId: seleccionadoId,
         ruleId: bonoEnEdicion.ruleId,
-        referenceDateISO: new Date(fechaRef).toISOString(),
+        referenceDateISO: refDateISO,
         granted: otorgar,
         // Si coincide con el catalogo no se guarda monto: asi el bono sigue
         // los cambios del catalogo en vez de quedar congelado.
@@ -220,7 +215,7 @@ export default function PayrollClient() {
         note: notaBono,
       });
       setBonoEnEdicion(null);
-      await cargar(fechaRef);
+      await cargar(refDateISO);
       toast.success(otorgar ? "Bono otorgado." : "Bono retirado.");
     } catch (e: any) {
       toast.error(e?.message || "No se pudo guardar el bono.");
@@ -232,9 +227,9 @@ export default function PayrollClient() {
   const cerrarSemana = async () => {
     setCerrando(true);
     try {
-      await cerrarNominaAction(new Date(fechaRef).toISOString());
+      await cerrarNominaAction(refDateISO);
       setConfirmacion(null);
-      await cargar(fechaRef);
+      await cargar(refDateISO);
       toast.success("Nómina cerrada.");
     } catch (e: any) {
       toast.error(e?.message || "No se pudo cerrar la nómina.");
@@ -246,9 +241,9 @@ export default function PayrollClient() {
   const reabrirSemana = async () => {
     setCerrando(true);
     try {
-      await reabrirNominaAction(new Date(fechaRef).toISOString());
+      await reabrirNominaAction(refDateISO);
       setConfirmacion(null);
-      await cargar(fechaRef);
+      await cargar(refDateISO);
       toast.success("Nómina reabierta.");
     } catch (e: any) {
       toast.error(e?.message || "No se pudo reabrir la nómina.");
@@ -261,9 +256,9 @@ export default function PayrollClient() {
     if (!bonoEnEdicion || !seleccionadoId) return;
     setGuardandoBono(true);
     try {
-      await clearBonusAward(seleccionadoId, bonoEnEdicion.ruleId, new Date(fechaRef).toISOString());
+      await clearBonusAward(seleccionadoId, bonoEnEdicion.ruleId, refDateISO);
       setBonoEnEdicion(null);
-      await cargar(fechaRef);
+      await cargar(refDateISO);
       toast.success("Se quitó la decisión manual.");
     } catch (e: any) {
       toast.error(e?.message || "No se pudo quitar el ajuste.");
@@ -349,28 +344,16 @@ export default function PayrollClient() {
 
   return (
     <PageShell
-      title={
-        data ? `Semana del ${formatDateObj(data.startDate)} al ${formatDateObj(data.endDate)}` : "Cargando…"
-      }
+      title={data ? `Resumen · ${weekLabel}` : "Cargando…"}
       description={
         filas.length > 0 ? `${filas.length} personas · ${formatCurrency(totalNomina)} en total` : undefined
       }
       actions={
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => moverSemana(-1)} className="h-11">
-            <ChevronLeft className="size-4" />
-            <span className="ml-1 hidden sm:inline">Anterior</span>
+        puedeOtorgar && !cerrada && terminada && filas.length > 0 ? (
+          <Button onClick={() => setConfirmacion("cerrar")} className="h-10">
+            <Lock className="mr-2 size-4" /> Cerrar nómina
           </Button>
-          <Button variant="outline" onClick={() => moverSemana(1)} className="h-11">
-            <span className="mr-1 hidden sm:inline">Siguiente</span>
-            <ChevronRight className="size-4" />
-          </Button>
-          {puedeOtorgar && !cerrada && terminada && filas.length > 0 && (
-            <Button onClick={() => setConfirmacion("cerrar")} className="h-11">
-              <Lock className="mr-2 size-4" /> Cerrar nómina
-            </Button>
-          )}
-        </div>
+        ) : undefined
       }
     >
       {!cerrada && !terminada && filas.length > 0 && data && (
