@@ -25,7 +25,6 @@ import {
   Home,
   Calculator,
   Bell,
-  X,
   RefreshCw,
   Crown,
 } from "lucide-react";
@@ -218,46 +217,28 @@ const AppSidebar: React.FC = () => {
       onMouseEnter={() => !isExpanded && setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      <div
-        className={`py-3 shrink-0 flex items-center gap-2 ${
-          !showLabels ? "lg:justify-center" : "justify-between"
-        }`}
-      >
+      <div className="py-4 shrink-0 flex items-center justify-center">
         <Link
           href="/"
           onClick={() => {
             if (isMobileOpen) toggleMobileSidebar();
           }}
-          className="flex flex-1 min-w-0 justify-center lg:justify-center"
+          className="flex w-full items-center justify-center"
         >
           {showLabels ? (
-            <div className="flex w-full items-center justify-start lg:justify-center">
-              <img
-                className="h-10 max-w-[160px] object-contain"
-                src={getBusinessLogoSrc(business, "sidebar")}
-                alt={business?.name || "Logo"}
-              />
-            </div>
+            <img
+              className="h-14 max-w-[190px] object-contain"
+              src={getBusinessLogoSrc(business, "sidebar")}
+              alt={business?.name || "Logo"}
+            />
           ) : (
-            <div className="flex w-full justify-center">
-              <img
-                className="h-8 w-8 object-contain"
-                src={getBusinessLogoSrc(business, "sidebar")}
-                alt={business?.name || "Logo"}
-              />
-            </div>
+            <img
+              className="h-9 w-9 object-contain"
+              src={getBusinessLogoSrc(business, "sidebar")}
+              alt={business?.name || "Logo"}
+            />
           )}
         </Link>
-        {isMobileOpen && (
-          <button
-            type="button"
-            onClick={toggleMobileSidebar}
-            aria-label="Cerrar menú"
-            className="lg:hidden w-10 h-10 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 flex items-center justify-center shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        )}
       </div>
 
       <div
