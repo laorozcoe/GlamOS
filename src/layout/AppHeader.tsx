@@ -1,5 +1,4 @@
 "use client";
-import { ThemeToggleButton } from "@/components/common/ThemeToggleButton";
 import NotificationDropdown from "@/components/header/NotificationDropdown";
 import UserDropdown from "@/components/header/UserDropdown";
 import { useSidebar } from "@/context/SidebarContext";
@@ -8,8 +7,7 @@ import { usePathname } from "next/navigation";
 import React, { useState } from "react";
 import { usePrinter } from "@/hooks/usePrinter";
 import { PrinterStatus } from "@/components/Print/PrinterStatus";
-import { ShoppingBag, Menu, HelpCircle } from "lucide-react";
-import Link from "next/link";
+import { ShoppingBag, Menu } from "lucide-react";
 import { DirectSaleModal } from "@/components/sales/DirectSaleModal";
 import { useSession } from "@/lib/auth-client";
 
@@ -47,20 +45,12 @@ const AppHeader: React.FC = () => {
   const pathname = usePathname();
   const business = useBusiness();
   const { data: session } = useSession();
-  const { toggleSidebar, toggleMobileSidebar } = useSidebar();
+  const { toggleSidebar } = useSidebar();
   const { status, connect, openDrawer } = usePrinter();
 
   const role =
     (session?.session as { role?: string } | undefined)?.role || "EMPLOYEE";
   const canSell = role === "ADMIN" || role === "RECEPTION";
-
-  const handleToggle = () => {
-    if (window.innerWidth >= 1024) {
-      toggleSidebar();
-    } else {
-      toggleMobileSidebar();
-    }
-  };
 
   const pageTitle = ROUTE_TITLES[pathname] || business?.name || "GlamOS";
 
@@ -68,13 +58,13 @@ const AppHeader: React.FC = () => {
     <>
       <header className="sticky top-0 z-40 w-full bg-white/95 dark:bg-gray-900/95 backdrop-blur-md border-b border-gray-200 dark:border-gray-800 pt-[env(safe-area-inset-top)]">
         <div className="flex items-center justify-between h-14 lg:h-16 px-3 sm:px-4 lg:px-6 gap-2">
-          {/* Izquierda: toggle sidebar + título actual en móvil */}
+          {/* Izquierda: toggle sidebar solo en escritorio (en móvil vive en la barra inferior) + título */}
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
-              className="flex items-center justify-center w-11 h-11 text-gray-600 rounded-xl hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800 lg:border lg:border-gray-200 lg:dark:border-gray-800 shrink-0"
-              onClick={handleToggle}
-              aria-label="Abrir menú"
+              className="hidden lg:flex items-center justify-center w-11 h-11 text-gray-600 rounded-xl hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800 border border-gray-200 dark:border-gray-800 shrink-0"
+              onClick={toggleSidebar}
+              aria-label="Alternar menú lateral"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -94,7 +84,7 @@ const AppHeader: React.FC = () => {
             <PrinterStatus status={status} onConnect={connect} openDrawer={openDrawer} />
           </div>
 
-          {/* Derecha: siempre visibles en una sola fila (sin botón ... escondido) */}
+          {/* Derecha: notificaciones y menú de usuario (tema y ayuda viven dentro del dropdown) */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Venta Rápida en escritorio (en móvil vive en el botón central + de BottomNav) */}
             {canSell && (
@@ -108,17 +98,6 @@ const AppHeader: React.FC = () => {
                 <span>Venta Rápida</span>
               </button>
             )}
-
-            <Link
-              href="/ayuda"
-              title="Centro de Ayuda y Manual"
-              aria-label="Centro de Ayuda"
-              className="flex items-center justify-center w-10 h-10 rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white transition-colors"
-            >
-              <HelpCircle size={20} />
-            </Link>
-
-            <ThemeToggleButton />
 
             {/* Campana de Avisos SIEMPRE visible en móvil y escritorio */}
             <NotificationDropdown />
