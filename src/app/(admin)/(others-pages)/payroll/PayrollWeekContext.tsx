@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useMemo, useState } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useBusiness } from "@/context/BusinessContext";
 import { aTextoFecha, deTextoFecha, rangoSemana } from "@/lib/periodo";
 
@@ -44,15 +44,36 @@ const PayrollWeekContext = createContext<PayrollWeekContextValue | null>(null);
 export function PayrollWeekProvider({ children }: { children: React.ReactNode }) {
   const business = useBusiness();
   const weekStartDay = Number((business as any)?.weekStartDay ?? 1);
-  const todayYmd = useMemo(() => aTextoFecha(new Date()), []);
-  const [refDateYmd, setRefDateYmd] = useState<string>(todayYmd);
+  const [todayYmd, setTodayYmd] = useState<string>("");
+  const [refDateYmd, setRefDateYmd] = useState<string>("");
+
+  useEffect(() => {
+    const today = aTextoFecha(new Date());
+    setTodayYmd(today);
+    setRefDateYmd((prev) => prev || today);
+  }, []);
 
   const value = useMemo<PayrollWeekContextValue>(() => {
+    if (!refDateYmd) {
+      return {
+        refDateYmd: "",
+        refDateISO: "",
+        weekStartYmd: "",
+        weekEndYmd: "",
+        todayYmd: "",
+        isCurrentWeek: true,
+        weekLabel: "Cargando...",
+        prevWeek: () => {},
+        nextWeek: () => {},
+        goToCurrentWeek: () => {},
+      };
+    }
+
     const refDate = deTextoFecha(refDateYmd);
     const { inicio, fin } = rangoSemana(refDate, weekStartDay);
     const weekStartYmd = aTextoFecha(inicio);
     const weekEndYmd = aTextoFecha(fin);
-    const isCurrentWeek = todayYmd >= weekStartYmd && todayYmd <= weekEndYmd;
+    const isCurrentWeek = !todayYmd || (todayYmd >= weekStartYmd && todayYmd <= weekEndYmd);
 
     const a = formatYmdShort(weekStartYmd);
     const b = formatYmdShort(weekEndYmd);
@@ -69,8 +90,8 @@ export function PayrollWeekProvider({ children }: { children: React.ReactNode })
       todayYmd,
       isCurrentWeek,
       weekLabel,
-      prevWeek: () => setRefDateYmd((cur) => addDaysYmd(cur, -7)),
-      nextWeek: () => setRefDateYmd((cur) => addDaysYmd(cur, 7)),
+      prevWeek: () => setRefDateYmd((cur) => (cur ? addDaysYmd(cur, -7) : cur)),
+      nextWeek: () => setRefDateYmd((cur) => (cur ? addDaysYmd(cur, 7) : cur)),
       goToCurrentWeek: () => setRefDateYmd(todayYmd),
     };
   }, [refDateYmd, weekStartDay, todayYmd]);

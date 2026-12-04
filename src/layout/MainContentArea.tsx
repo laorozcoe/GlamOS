@@ -28,6 +28,11 @@ const MainContentArea = ({ children }: { children: React.ReactNode }) => {
   const role =
     (session?.session as { role?: string } | undefined)?.role || "EMPLOYEE";
 
+  const [nowYmd, setNowYmd] = useState("");
+  useEffect(() => {
+    setNowYmd(new Date().toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" }));
+  }, []);
+
   // Evaluación de vencimiento de prueba / mensualidad (no aplica a LIFETIME ni SuperAdmin)
   const subStatus = (business as any)?.subscriptionStatus as string | undefined;
   const dueIso =
@@ -36,11 +41,10 @@ const MainContentArea = ({ children }: { children: React.ReactNode }) => {
       : (business as any)?.paidUntil;
   let daysLeft: number | null = null;
   let dueLabel = "";
-  if (dueIso && subStatus && subStatus !== "LIFETIME") {
+  if (nowYmd && dueIso && subStatus && subStatus !== "LIFETIME") {
     const d = new Date(dueIso);
     if (!isNaN(d.getTime())) {
       const dueYmd = d.toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });
-      const nowYmd = new Date().toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });
       const [ny, nm, nd] = nowYmd.split("-").map(Number);
       const [dy, dm, dd] = dueYmd.split("-").map(Number);
       daysLeft = Math.round((Date.UTC(dy, dm - 1, dd) - Date.UTC(ny, nm - 1, nd)) / 86400000);

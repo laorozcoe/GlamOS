@@ -66,9 +66,14 @@ const RENT_LABELS: Record<string, string> = {
 };
 
 export default function RepartoClient() {
-  const inicial = rangoPreset("mes");
-  const [desde, setDesde] = useState(inicial.desde);
-  const [hasta, setHasta] = useState(inicial.hasta);
+  const [desde, setDesde] = useState("");
+  const [hasta, setHasta] = useState("");
+
+  useEffect(() => {
+    const inicial = rangoPreset("mes");
+    setDesde(inicial.desde);
+    setHasta(inicial.hasta);
+  }, []);
   const [preset, setPreset] = useState<"semana" | "quincena" | "mes" | "custom">("mes");
   const [reporte, setReporte] = useState<RepartoReport | null>(null);
   const [cargando, setCargando] = useState(true);

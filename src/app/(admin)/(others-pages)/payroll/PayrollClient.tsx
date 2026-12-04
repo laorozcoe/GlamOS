@@ -180,10 +180,12 @@ export default function PayrollClient() {
   }, []);
 
   useEffect(() => {
-    cargar(refDateISO);
+    if (refDateISO) cargar(refDateISO);
   }, [refDateISO, cargar]);
 
-  usePullToRefresh(() => cargar(refDateISO));
+  usePullToRefresh(() => {
+    if (refDateISO) cargar(refDateISO);
+  });
 
   const filas: Fila[] = data?.payrollData ?? [];
   const totalNomina = filas.reduce((acc, f) => acc + f.totalPay, 0);

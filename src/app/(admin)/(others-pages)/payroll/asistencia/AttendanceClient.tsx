@@ -114,10 +114,12 @@ export default function AttendanceClient() {
   }, []);
 
   useEffect(() => {
-    loadWeek(refDateYmd);
+    if (refDateYmd) loadWeek(refDateYmd);
   }, [refDateYmd, loadWeek]);
 
-  usePullToRefresh(() => loadWeek(refDateYmd));
+  usePullToRefresh(() => {
+    if (refDateYmd) loadWeek(refDateYmd);
+  });
 
   const tolerance = data?.toleranceMinutes ?? 10;
   const days = data?.days ?? [];

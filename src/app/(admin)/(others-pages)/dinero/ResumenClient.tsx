@@ -26,13 +26,18 @@ function mesActual() {
 }
 
 export default function ResumenClient() {
-  const inicial = mesActual();
-  const [desde, setDesde] = useState(inicial.desde);
-  const [hasta, setHasta] = useState(inicial.hasta);
+  const [desde, setDesde] = useState("");
+  const [hasta, setHasta] = useState("");
   const [datos, setDatos] = useState<any>(null);
   const [cargando, setCargando] = useState(true);
   const [anticipos, setAnticipos] = useState<any>(null);
   const [verAnticipos, setVerAnticipos] = useState(false);
+
+  useEffect(() => {
+    const inicial = mesActual();
+    setDesde(inicial.desde);
+    setHasta(inicial.hasta);
+  }, []);
 
   const cargar = useCallback(async (d: string, h: string) => {
     setCargando(true);

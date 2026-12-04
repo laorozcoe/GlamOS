@@ -132,8 +132,8 @@ export default function CalendarGrid() {
   }, []);
 
   const isToday = () => {
-    const refDate = currentTime ?? new Date();
-    const { year, month, day } = getMexTimeParts(refDate);
+    if (!currentTime || !logic.currentDate) return false;
+    const { year, month, day } = getMexTimeParts(currentTime);
     const [y, m, d] = logic.currentDate.split('-').map(Number);
     return year === y && month === m && day === d;
   };
@@ -301,7 +301,11 @@ export default function CalendarGrid() {
             <label className="relative flex h-10 min-w-0 flex-1 sm:flex-none sm:min-w-[210px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-gray-200 bg-gray-50 px-3 text-sm font-bold text-gray-800 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-900 dark:text-white">
               <CalendarDays className="h-4 w-4 shrink-0 text-brand-500" />
               <span className="truncate">
-                {isViewingToday ? `Hoy · ${readableDate}` : readableDate}
+                {!readableDate
+                  ? "Cargando..."
+                  : isViewingToday
+                    ? `Hoy · ${readableDate}`
+                    : readableDate}
               </span>
               <input
                 type="date"

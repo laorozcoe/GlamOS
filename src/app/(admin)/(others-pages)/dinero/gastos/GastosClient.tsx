@@ -66,9 +66,14 @@ const VACIO = (): DatosGasto => ({
 });
 
 export default function GastosClient() {
-  const inicial = mesActual();
-  const [desde, setDesde] = useState(inicial.desde);
-  const [hasta, setHasta] = useState(inicial.hasta);
+  const [desde, setDesde] = useState("");
+  const [hasta, setHasta] = useState("");
+
+  useEffect(() => {
+    const inicial = mesActual();
+    setDesde(inicial.desde);
+    setHasta(inicial.hasta);
+  }, []);
 
   const [gastos, setGastos] = useState<any[]>([]);
   const [categorias, setCategorias] = useState<any[]>([]);

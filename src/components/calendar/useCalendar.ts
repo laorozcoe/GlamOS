@@ -41,9 +41,13 @@ export const useCalendarLogic = () => {
     const [date, setDate] = useState("");
     const [time, setTime] = useState("");
     const [timeEnd, setTimeEnd] = useState("");
-    const [currentDate, setCurrentDate] = useState(
-        new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' })
-    );
+    const [currentDate, setCurrentDate] = useState("");
+
+    useEffect(() => {
+        setCurrentDate(
+            new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' })
+        );
+    }, []);
 
     // Selecciones
     const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -137,7 +141,7 @@ export const useCalendarLogic = () => {
     }, [business?.id]);
 
     useEffect(() => {
-        if (!business?.id) return;
+        if (!business?.id || !currentDate) return;
         let cancelled = false;
         setLoadingEvents(true);
         getAppointmentsByDatePrisma(business.id, currentDate)
@@ -159,7 +163,7 @@ export const useCalendarLogic = () => {
     useEffect(() => {
         const handleGlobalRefresh = () => {
             loadStaticCatalogs();
-            if (business?.id) {
+            if (business?.id && currentDate) {
                 setLoadingEvents(true);
                 getAppointmentsByDatePrisma(business.id, currentDate)
                     .then((evts) => setEvents(evts))
